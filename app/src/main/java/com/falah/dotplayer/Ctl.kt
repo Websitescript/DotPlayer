@@ -3,6 +3,7 @@ package com.falah.dotplayer
 import android.content.ComponentName
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ class Ctl(ctx: Context) : Player.Listener {
     var playing by mutableStateOf(false)
     var pos by mutableLongStateOf(0L)
     var dur by mutableLongStateOf(0L)
+    var angle by mutableFloatStateOf(0f)
     var shuffle by mutableStateOf(false)
     var repeat by mutableIntStateOf(Player.REPEAT_MODE_OFF)
 
@@ -47,8 +49,11 @@ class Ctl(ctx: Context) : Player.Listener {
 
     fun tick() { c?.let { pos = it.currentPosition; dur = it.duration.coerceAtLeast(0) } }
 
-    fun play(list: List<Song>, index: Int) {
-        c?.run { setMediaItems(list.map { it.item() }, index, 0L); prepare(); play() }
+    fun play(list: List<Song>, index: Int, shuf: Boolean? = null) {
+        c?.run {
+            if (shuf != null) shuffleModeEnabled = shuf
+            setMediaItems(list.map { it.item() }, index, 0L); prepare(); play()
+        }
     }
     fun toggle() { c?.let { if (it.isPlaying) it.pause() else it.play() } }
     fun next() { c?.seekToNext() }
