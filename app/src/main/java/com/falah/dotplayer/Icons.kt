@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-enum class Ic { Down, Up, Back, Play, Pause, Prev, Next, Shuffle, Repeat, RepeatOne, Plus, Check, Trash, Close, More, PlaylistAdd, Reorder }
+enum class Ic { Down, Up, Back, Play, Pause, Prev, Next, Shuffle, Repeat, RepeatOne, Plus, Check, Trash, Close, More, PlaylistAdd, Reorder, Queue, Timer }
 
 private fun poly(vararg p: Float): Path = Path().apply {
     moveTo(p[0], p[1])
@@ -61,6 +61,8 @@ fun Ico(k: Ic, sz: Dp = 24.dp, color: Color = Fg) {
                 Ic.Trash -> { line(4f, 7f, 20f, 7f); line(9f, 7f, 9f, 4f, 15f, 4f, 15f, 7f); line(6f, 7f, 7f, 20f, 17f, 20f, 18f, 7f) }
                 Ic.More -> { drawCircle(color, 2f, Offset(12f, 5f)); drawCircle(color, 2f, Offset(12f, 12f)); drawCircle(color, 2f, Offset(12f, 19f)) }
                 Ic.PlaylistAdd -> { line(3f, 6f, 14f, 6f); line(3f, 12f, 14f, 12f); line(3f, 18f, 10f, 18f); line(17f, 13f, 17f, 21f); line(13f, 17f, 21f, 17f) }
+                Ic.Queue -> { line(3f, 6f, 14f, 6f); line(3f, 12f, 14f, 12f); line(3f, 18f, 10f, 18f); solid(15f, 13f, 21f, 16.5f, 15f, 20f) }
+                Ic.Timer -> { drawCircle(color, 8f, Offset(12f, 13f), style = st); line(12f, 8.5f, 12f, 13f, 15f, 15f); line(9.5f, 2.5f, 14.5f, 2.5f) }
                 Ic.Reorder -> { line(5f, 7f, 19f, 7f); line(5f, 12f, 19f, 12f); line(5f, 17f, 19f, 17f) }
             }
         }

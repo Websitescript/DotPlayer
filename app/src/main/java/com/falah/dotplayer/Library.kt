@@ -3,6 +3,7 @@ package com.falah.dotplayer
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
+import android.os.Bundle
 import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -15,7 +16,8 @@ data class Song(val id: Long, val title: String, val artist: String, val album: 
         .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
         .setMediaMetadata(
             MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
-                .setArtworkUri(ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)).build()
+                .setArtworkUri(ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId))
+                .setExtras(Bundle().apply { putLong("dur", durationMs); putLong("aid", albumId) }).build()
         ).build()
 }
 

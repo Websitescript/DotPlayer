@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -86,6 +88,7 @@ class MainActivity : ComponentActivity() {
         val pls = Playlists(applicationContext)
         setContent { App(c, pls) }
     }
+    override fun onStop() { ctl?.saveState(); super.onStop() }
     override fun onDestroy() { ctl?.release(); super.onDestroy() }
 }
 
@@ -94,13 +97,18 @@ private fun hasPerm(c: Context) = ContextCompat.checkSelfPermission(c, audioPerm
 fun fmt(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
 
 // ------------------------------------------------------------------ app root
+fun toast(c: Context, m: String) = android.widget.Toast.makeText(c, m, android.widget.Toast.LENGTH_SHORT).show()
+
 @Composable
 fun App(ctl: Ctl, pls: Playlists) {
     val ctx = LocalContext.current
     var granted by remember { mutableStateOf(hasPerm(ctx)) }
     var songs by remember { mutableStateOf(emptyList<Song>()) }
     var open by remember { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
+    var showSleep by remember { mutableStateOf(false) }
     var addTo by remember { mutableStateOf<Long?>(null) }
+    var menuSong by remember { mutableStateOf<Song?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted = hasPerm(ctx) }
     val speed = remember { Animatable(0f) }
 
@@ -131,7 +139,6 @@ fun App(ctl: Ctl, pls: Playlists) {
             }
         }
     }
-    BackHandler(open) { open = false }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (!granted) {
@@ -143,12 +150,20 @@ fun App(ctl: Ctl, pls: Playlists) {
                 Pill("GRANT ACCESS", true) { launcher.launch(arrayOf(audioPerm())) }
             }
         } else {
-            Library(songs, ctl, pls, { open = true }, { addTo = it })
+            Library(songs, ctl, pls, { open = true }, { menuSong = it })
         }
         AnimatedVisibility(open, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
-            NowPlaying(ctl, { open = false }) { ctl.item?.mediaId?.toLongOrNull()?.let { addTo = it } }
+            NowPlaying(ctl, { open = false }, { ctl.item?.mediaId?.toLongOrNull()?.let { addTo = it } }, { showQueue = true }, { showSleep = true })
         }
-        addTo?.let { id -> AddToDialog(id, songs.firstOrNull { it.id == id }?.title ?: "", pls) { addTo = null } }
+        AnimatedVisibility(showQueue, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+            QueueScreen(ctl) { showQueue = false }
+        }
+        menuSong?.let { s -> SongMenu(s, ctl, { addTo = s.id }) { menuSong = null } }
+        addTo?.let { id -> AddToDialog(id, songs.firstOrNull { it.id == id }?.title ?: ctl.item?.mediaMetadata?.title?.toString() ?: "", pls) { addTo = null } }
+        if (showSleep) SleepSheet { showSleep = false }
+        // registered last so they win over the library's own back handlers
+        BackHandler(open) { open = false }
+        BackHandler(showQueue) { showQueue = false }
     }
 }
 
@@ -355,12 +370,12 @@ fun SongRow(s: Song, cur: Boolean, playing: Boolean, onClick: () -> Unit, onMore
 }
 
 @Composable
-fun SongList(list: List<Song>, ctl: Ctl, onOpen: () -> Unit, onAdd: (Long) -> Unit, modifier: Modifier) {
+fun SongList(list: List<Song>, ctl: Ctl, onOpen: () -> Unit, onMore: (Song) -> Unit, modifier: Modifier) {
     val cur = ctl.item?.mediaId
     LazyColumn(modifier) {
         items(list.size) { i ->
             val s = list[i]
-            SongRow(s, s.id.toString() == cur, ctl.playing, { ctl.play(list, i); onOpen() }, { onAdd(s.id) })
+            SongRow(s, s.id.toString() == cur, ctl.playing, { ctl.play(list, i); onOpen() }, { onMore(s) })
         }
     }
 }
@@ -405,7 +420,7 @@ fun Mini(ctl: Ctl, onOpen: () -> Unit) {
 }
 
 @Composable
-fun Library(songs: List<Song>, ctl: Ctl, pls: Playlists, onOpen: () -> Unit, onAdd: (Long) -> Unit) {
+fun Library(songs: List<Song>, ctl: Ctl, pls: Playlists, onOpen: () -> Unit, onMore: (Song) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var group by remember { mutableStateOf<String?>(null) }
     var openPl by remember { mutableStateOf<Long?>(null) }
@@ -414,6 +429,7 @@ fun Library(songs: List<Song>, ctl: Ctl, pls: Playlists, onOpen: () -> Unit, onA
     var newDialog by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
+    val ctx = LocalContext.current
     val byId = remember(songs) { songs.associateBy { it.id } }
     val curId = ctl.item?.mediaId
     val pl = openPl?.let { id -> pls.list.firstOrNull { it.id == id } }
@@ -450,7 +466,7 @@ fun Library(songs: List<Song>, ctl: Ctl, pls: Playlists, onOpen: () -> Unit, onA
                         Text("${shown.size} TRACKS", color = Dim, fontFamily = Mono, fontSize = 11.sp)
                     }
                     Spacer(Modifier.height(6.dp))
-                    SongList(shown, ctl, onOpen, onAdd, Modifier.weight(1f))
+                    SongList(shown, ctl, onOpen, onMore, Modifier.weight(1f))
                 }
 
                 tab == 3 && pl == null -> {
@@ -504,6 +520,8 @@ fun Library(songs: List<Song>, ctl: Ctl, pls: Playlists, onOpen: () -> Unit, onA
                         ActionPill(Ic.Play, "PLAY", true) { if (list.isNotEmpty()) { ctl.play(list, 0, false); onOpen() } }
                         ActionPill(Ic.Shuffle, "SHUFFLE", false) { if (list.isNotEmpty()) { ctl.play(list, list.indices.random(), true); onOpen() } }
                         ActionPill(Ic.Plus, "ADD", false) { picker = true }
+                        ActionPill(Ic.Next, "PLAY NEXT", false) { if (list.isNotEmpty()) { ctl.playNext(list); toast(ctx, "Playlist plays next") } }
+                        ActionPill(Ic.Queue, "ADD TO QUEUE", false) { if (list.isNotEmpty()) { ctl.addToQueue(list); toast(ctx, "Added to queue") } }
                         ActionPill(Ic.Reorder, if (edit) "DONE" else "EDIT", edit) { edit = !edit }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -511,7 +529,7 @@ fun Library(songs: List<Song>, ctl: Ctl, pls: Playlists, onOpen: () -> Unit, onA
                     else LazyColumn(Modifier.weight(1f)) {
                         itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
                             if (edit) EditRow(s, i, list.size, { pls.moveSong(pl, s.id, -1) }, { pls.moveSong(pl, s.id, 1) }, { pls.removeSong(pl, s.id) })
-                            else SongRow(s, s.id.toString() == curId, ctl.playing, { ctl.play(list, i); onOpen() }, { onAdd(s.id) })
+                            else SongRow(s, s.id.toString() == curId, ctl.playing, { ctl.play(list, i); onOpen() }, { onMore(s) })
                         }
                     }
                 }
@@ -539,8 +557,15 @@ fun Library(songs: List<Song>, ctl: Ctl, pls: Playlists, onOpen: () -> Unit, onA
                         Spacer(Modifier.width(12.dp))
                         Text(group ?: "", color = Fg, fontFamily = Mono, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ActionPill(Ic.Play, "PLAY", true) { if (list.isNotEmpty()) { ctl.play(list, 0, false); onOpen() } }
+                        ActionPill(Ic.Shuffle, "SHUFFLE", false) { if (list.isNotEmpty()) { ctl.play(list, list.indices.random(), true); onOpen() } }
+                        ActionPill(Ic.Next, "PLAY NEXT", false) { if (list.isNotEmpty()) { ctl.playNext(list); toast(ctx, "Plays next") } }
+                        ActionPill(Ic.Queue, "ADD TO QUEUE", false) { if (list.isNotEmpty()) { ctl.addToQueue(list); toast(ctx, "Added to queue") } }
+                    }
                     Spacer(Modifier.height(8.dp))
-                    SongList(list, ctl, onOpen, onAdd, Modifier.weight(1f))
+                    SongList(list, ctl, onOpen, onMore, Modifier.weight(1f))
                 }
             }
 
@@ -586,7 +611,7 @@ fun SongPicker(pl: Playlist, songs: List<Song>, pls: Playlists, onDone: () -> Un
 
 // ------------------------------------------------------------------ now playing
 @Composable
-fun DotBar(pos: Long, dur: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun SeekBar(pos: Long, dur: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
     var drag by remember { mutableStateOf<Float?>(null) }
     val frac = drag ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
     Canvas(
@@ -597,30 +622,24 @@ fun DotBar(pos: Long, dur: Long, onSeek: (Long) -> Unit, modifier: Modifier = Mo
             ) { ch, _ -> drag = (ch.position.x / size.width).coerceIn(0f, 1f) }
         }
     ) {
-        val n = 44
-        val step = this.size.width / n
-        val head = (frac * (n - 1)).toInt()
-        for (i in 0 until n) {
-            val r = if (i == head) 5.dp.toPx() else 3.dp.toPx()
-            drawCircle(if (i == head) Red else if (i < head) Fg else Faint, r, Offset(step * (i + 0.5f), this.size.height / 2))
-        }
+        val h = 5.dp.toPx()
+        val y = this.size.height / 2
+        val w = this.size.width
+        drawRoundRect(Faint, Offset(0f, y - h / 2), Size(w, h), CornerRadius(h / 2))
+        val fw = (w * frac).coerceAtLeast(h)
+        drawRoundRect(
+            Brush.horizontalGradient(listOf(Color(0xFFD71921), Color(0xFFFF5A36), Color(0xFFFFB347)), startX = 0f, endX = fw),
+            Offset(0f, y - h / 2), Size(fw, h), CornerRadius(h / 2)
+        )
+        val r = (if (drag != null) 8.dp else 6.dp).toPx()
+        drawCircle(Color.White, r, Offset(fw.coerceIn(r, w - r), y))
     }
 }
 
 @Composable
 fun Disc(uri: Uri?, ctl: Ctl, outer: Dp) {
-    val d = outer - 56.dp
+    val d = outer
     Box(Modifier.size(outer), contentAlignment = Alignment.Center) {
-        // slow counter-rotating dotted ring
-        Canvas(Modifier.fillMaxSize().graphicsLayer { rotationZ = -ctl.angle * 0.3f }) {
-            val n = 72
-            val rad = this.size.minDimension / 2 - 8.dp.toPx()
-            for (i in 0 until n) {
-                val a = i * 2 * PI / n
-                val big = i % 6 == 0
-                drawCircle(if (big) Red else Faint, (if (big) 3.5f else 2.2f).dp.toPx(), center + Offset((cos(a) * rad).toFloat(), (sin(a) * rad).toFloat()))
-            }
-        }
         // the disc itself spins
         Art(uri, d, Modifier.graphicsLayer { rotationZ = ctl.angle })
         // fixed overlay: grooves, light reflection, centre hole
@@ -640,8 +659,15 @@ fun Disc(uri: Uri?, ctl: Ctl, outer: Dp) {
 }
 
 @Composable
-fun NowPlaying(ctl: Ctl, onClose: () -> Unit, onAdd: () -> Unit) {
+fun NowPlaying(ctl: Ctl, onClose: () -> Unit, onAdd: () -> Unit, onQueue: () -> Unit, onSleep: () -> Unit) {
     val m = ctl.item
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(SleepTimer.until) { while (SleepTimer.until > 0L) { now = SystemClock.elapsedRealtime(); delay(1000) } }
+    val sleepLabel = when {
+        SleepTimer.until > 0L -> fmt((SleepTimer.until - now).coerceAtLeast(0))
+        SleepTimer.endOfSong -> "END OF SONG"
+        else -> "SLEEP"
+    }
     Column(
         Modifier.fillMaxSize().background(Color.Black)
             .pointerInput(Unit) { detectTapGestures { } } // swallow taps so nothing behind this screen gets them
@@ -656,12 +682,12 @@ fun NowPlaying(ctl: Ctl, onClose: () -> Unit, onAdd: () -> Unit) {
             IconBtn(Ic.PlaylistAdd, 46.dp, border = true, icon = 22.dp, onClick = onAdd)
         }
         Spacer(Modifier.weight(1f))
-        Disc(m?.mediaId?.toLongOrNull()?.let(::songUri), ctl, 320.dp)
+        Disc(m?.mediaId?.toLongOrNull()?.let(::songUri), ctl, 300.dp)
         Spacer(Modifier.weight(1f))
         Text(m?.mediaMetadata?.title?.toString() ?: "", color = Fg, fontFamily = Mono, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
         Text(m?.mediaMetadata?.artist?.toString() ?: "", color = Dim, fontFamily = Mono, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
         Spacer(Modifier.height(16.dp))
-        DotBar(ctl.pos, ctl.dur, { ctl.seek(it) })
+        SeekBar(ctl.pos, ctl.dur, { ctl.seek(it) })
         Row(Modifier.fillMaxWidth()) {
             Text(fmt(ctl.pos), color = Dim, fontFamily = Mono, fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
@@ -675,6 +701,92 @@ fun NowPlaying(ctl: Ctl, onClose: () -> Unit, onAdd: () -> Unit) {
             IconBtn(Ic.Next, 56.dp, Fg, icon = 28.dp) { ctl.next() }
             IconBtn(if (ctl.repeat == Player.REPEAT_MODE_ONE) Ic.RepeatOne else Ic.Repeat, 48.dp, if (ctl.repeat == Player.REPEAT_MODE_OFF) Dim else Red, icon = 24.dp) { ctl.cycleRepeat() }
         }
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            ActionPill(Ic.Queue, "QUEUE", false, onQueue)
+            Spacer(Modifier.width(10.dp))
+            ActionPill(Ic.Timer, sleepLabel, SleepTimer.active, onSleep)
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+
+// ------------------------------------------------------------------ menus, queue, sleep
+@Composable
+fun MenuRow(k: Ic, label: String, tint: Color = Fg, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 12.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Ico(k, 20.dp, tint)
+        Spacer(Modifier.width(14.dp))
+        Text(label, color = tint, fontFamily = Mono, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun SongMenu(s: Song, ctl: Ctl, onPlaylist: () -> Unit, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    Sheet(onDismiss) {
+        Text(s.title, color = Fg, fontFamily = Mono, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(s.artist, color = Dim, fontFamily = Mono, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        MenuRow(Ic.Next, "PLAY NEXT") { ctl.playNext(listOf(s)); toast(ctx, "Playing next"); onDismiss() }
+        MenuRow(Ic.Queue, "ADD TO QUEUE") { ctl.addToQueue(listOf(s)); toast(ctx, "Added to queue"); onDismiss() }
+        MenuRow(Ic.PlaylistAdd, "ADD TO PLAYLIST") { onDismiss(); onPlaylist() }
+    }
+}
+
+@Composable
+fun SleepSheet(onDismiss: () -> Unit) {
+    Sheet(onDismiss) {
+        Text("SLEEP TIMER", color = Fg, fontFamily = Mono, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("Pauses the music automatically", color = Dim, fontFamily = Mono, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        listOf(15, 30, 45, 60).forEach { m -> MenuRow(Ic.Timer, "$m MIN") { SleepTimer.set(m); onDismiss() } }
+        MenuRow(Ic.Timer, "END OF SONG") { SleepTimer.setEnd(); onDismiss() }
+        if (SleepTimer.active) MenuRow(Ic.Close, "TURN OFF", Red) { SleepTimer.clear(); onDismiss() }
+    }
+}
+
+@Composable
+fun QueueScreen(ctl: Ctl, onClose: () -> Unit) {
+    var edit by remember { mutableStateOf(false) }
+    val q = ctl.queue
+    val state = rememberLazyListState()
+    LaunchedEffect(Unit) { state.scrollToItem((ctl.index - 1).coerceAtLeast(0)) }
+    Column(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { } }.statusBarsPadding().navigationBarsPadding()) {
+        Row(Modifier.padding(start = 16.dp, end = 24.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(Ic.Down, 46.dp, border = true, icon = 22.dp, onClick = onClose)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("QUEUE", color = Fg, fontFamily = Mono, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("${q.size} tracks", color = Dim, fontFamily = Mono, fontSize = 12.sp)
+            }
+            ActionPill(Ic.Reorder, if (edit) "DONE" else "EDIT", edit) { edit = !edit }
+        }
+        Row(Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) {
+            ActionPill(Ic.Trash, "CLEAR UPCOMING", false) { ctl.clearUpcoming() }
+        }
+        if (q.isEmpty()) EmptyHint("Queue is empty.\nPlay a song or use PLAY NEXT.")
+        LazyColumn(Modifier.weight(1f), state = state) {
+            itemsIndexed(q) { i, m ->
+                val cur = i == ctl.index
+                Row(
+                    Modifier.fillMaxWidth().clickable { if (!edit) ctl.jump(i) }.padding(start = 24.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Art(m.mediaId.toLongOrNull()?.let(::songUri), 44.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(m.mediaMetadata.title?.toString() ?: "", color = if (cur) Red else Fg, fontFamily = Mono, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (cur) "NOW PLAYING" else m.mediaMetadata.artist?.toString() ?: "", color = Dim, fontFamily = Mono, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (edit) {
+                        IconBtn(Ic.Up, 36.dp, if (i > 0) Fg else Faint, border = true, icon = 17.dp) { ctl.moveInQueue(i, -1) }
+                        Spacer(Modifier.width(6.dp))
+                        IconBtn(Ic.Down, 36.dp, if (i < q.size - 1) Fg else Faint, border = true, icon = 17.dp) { ctl.moveInQueue(i, 1) }
+                        Spacer(Modifier.width(6.dp))
+                        IconBtn(Ic.Close, 36.dp, Red, border = true, icon = 15.dp) { ctl.removeAt(i) }
+                    } else if (cur) Eq(ctl.playing)
+                }
+            }
+        }
     }
 }

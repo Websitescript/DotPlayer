@@ -9,10 +9,21 @@ android {
         applicationId = "com.falah.dotplayer"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 4
+        versionName = "1.3"
     }
-    buildTypes { release { isMinifyEnabled = false } }
+    signingConfigs {
+        create("dot") {
+            storeFile = file("dotplayer.jks")
+            storePassword = "dotplayer"
+            keyAlias = "dotplayer"
+            keyPassword = "dotplayer"
+        }
+    }
+    buildTypes {
+        getByName("debug") { signingConfig = signingConfigs.getByName("dot") }
+        getByName("release") { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("dot") }
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
