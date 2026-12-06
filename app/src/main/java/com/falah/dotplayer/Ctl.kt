@@ -109,13 +109,13 @@ class Ctl(ctx: Context) : Player.Listener {
         if (++ticks % 20 == 0) saveState()
     }
 
-    private fun setShuffle(on: Boolean) { shuffle = on; sp.edit().putBoolean("shuffle", on).apply() }
+    private fun applyShuffle(on: Boolean) { shuffle = on; sp.edit().putBoolean("shuffle", on).apply() }
 
     // shuffle is done on the queue itself, so "play next" always lands right after the current song
     fun play(list: List<Song>, index: Int, shuf: Boolean? = null) {
         if (list.isEmpty()) return
         val on = shuf ?: shuffle
-        setShuffle(on)
+        applyShuffle(on)
         val i = index.coerceIn(0, list.size - 1)
         val ordered = if (on) listOf(list[i]) + list.filterIndexed { k, _ -> k != i }.shuffled() else list
         val start = if (on) 0 else i
@@ -148,7 +148,7 @@ class Ctl(ctx: Context) : Player.Listener {
 
     fun toggleShuffle() {
         val on = !shuffle
-        setShuffle(on)
+        applyShuffle(on)
         if (on) {
             c?.let { p ->
                 val cur = p.currentMediaItemIndex
