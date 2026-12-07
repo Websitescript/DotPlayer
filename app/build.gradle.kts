@@ -3,26 +3,26 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
-    namespace = "com.falah.dotplayer"
+    namespace = "com.meliora.app"
     compileSdk = 34
     defaultConfig {
-        applicationId = "com.falah.dotplayer"
+        applicationId = "com.meliora.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 1
+        versionName = "1.0"
     }
     signingConfigs {
-        create("dot") {
-            storeFile = file("dotplayer.jks")
-            storePassword = "dotplayer"
-            keyAlias = "dotplayer"
-            keyPassword = "dotplayer"
+        create("meliora") {
+            storeFile = file("meliora.jks")
+            storePassword = "meliora"
+            keyAlias = "meliora"
+            keyPassword = "meliora"
         }
     }
     buildTypes {
-        getByName("debug") { signingConfig = signingConfigs.getByName("dot") }
-        getByName("release") { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("dot") }
+        getByName("debug") { signingConfig = signingConfigs.getByName("meliora") }
+        getByName("release") { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("meliora") }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

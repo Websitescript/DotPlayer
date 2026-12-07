@@ -1,4 +1,4 @@
-package com.falah.dotplayer
+package com.meliora.app
 
 import android.os.Handler
 import android.os.Looper
@@ -9,7 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 object SleepTimer {
-    var until by mutableLongStateOf(0L)      // elapsedRealtime when playback stops, 0 = off
+    var until by mutableLongStateOf(0L)
     var endOfSong by mutableStateOf(false)
     private val h = Handler(Looper.getMainLooper())
     private val fire = Runnable { PlaybackService.player?.pause(); clear() }

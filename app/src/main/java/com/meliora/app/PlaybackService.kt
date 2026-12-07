@@ -1,4 +1,4 @@
-package com.falah.dotplayer
+package com.meliora.app
 
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C

@@ -1,4 +1,4 @@
-package com.falah.dotplayer
+package com.meliora.app
 
 import android.content.ComponentName
 import android.content.Context
@@ -29,6 +29,7 @@ class Ctl(ctx: Context) : Player.Listener {
     var angle by mutableFloatStateOf(0f)
     var shuffle by mutableStateOf(sp.getBoolean("shuffle", false))
     var repeat by mutableIntStateOf(Player.REPEAT_MODE_OFF)
+    var plays by mutableStateOf(loadPlays())
 
     private val f = MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))).buildAsync()
 
@@ -43,7 +44,11 @@ class Ctl(ctx: Context) : Player.Listener {
         }, ContextCompat.getMainExecutor(ctx))
     }
 
-    // bring back the last queue, song, position and repeat mode (paused)
+    private fun loadPlays(): Map<Long, Int> = runCatching {
+        val o = JSONObject(sp.getString("plays", "{}") ?: "{}")
+        o.keys().asSequence().associate { it.toLong() to o.getInt(it) }
+    }.getOrDefault(emptyMap())
+
     private fun restore(p: Player) {
         runCatching {
             val arr = JSONArray(sp.getString("queue", "[]"))
@@ -94,6 +99,14 @@ class Ctl(ctx: Context) : Player.Listener {
         repeat = p.repeatMode
     }
 
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        val id = mediaItem?.mediaId?.toLongOrNull() ?: return
+        val m = plays.toMutableMap()
+        m[id] = (m[id] ?: 0) + 1
+        plays = m
+        sp.edit().putString("plays", JSONObject(m.mapKeys { it.key.toString() }).toString()).apply()
+    }
+
     override fun onEvents(player: Player, events: Player.Events) {
         if (events.contains(Player.EVENT_TIMELINE_CHANGED)) { refreshQueue(); saveQueue() }
         sync()
@@ -111,7 +124,6 @@ class Ctl(ctx: Context) : Player.Listener {
 
     private fun applyShuffle(on: Boolean) { shuffle = on; sp.edit().putBoolean("shuffle", on).apply() }
 
-    // shuffle is done on the queue itself, so "play next" always lands right after the current song
     fun play(list: List<Song>, index: Int, shuf: Boolean? = null) {
         if (list.isEmpty()) return
         val on = shuf ?: shuffle

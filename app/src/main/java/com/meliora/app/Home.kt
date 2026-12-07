@@ -1,0 +1,241 @@
+package com.meliora.app
+
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.media3.common.Player
+import kotlinx.coroutines.*
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+data class LibReq(val tab: Int, val name: String?)
+
+@Composable
+fun SectionHeader(title: String, onMore: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 22.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, color = Fg, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        IconBtn(Ic.Arrow, 38.dp, icon = 21.dp, onClick = onMore)
+    }
+}
+
+@Composable
+fun SongCard(s: Song, onClick: () -> Unit) {
+    Box(Modifier.width(152.dp).height(204.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick)) {
+        ArtBox(s.uri, Modifier.fillMaxSize(), px = 420)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xD9000000))))
+        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            Text(s.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(s.artist, color = Color(0xB3FFFFFF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun AlbumCard(name: String, first: Song, count: Int, onClick: () -> Unit) {
+    Box(Modifier.width(264.dp).height(158.dp).clip(RoundedCornerShape(26.dp)).clickable(onClick = onClick)) {
+        ArtBox(first.uri, Modifier.fillMaxSize(), px = 520)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xC0000000), 1f to Color(0x30000000))))
+        Column(Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 14.dp, end = 16.dp)) {
+            Text(name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${first.artist} · $count songs", color = Color(0xB3FFFFFF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+            IconBtn(Ic.Arrow, 38.dp, Color.White, Color(0x55000000), icon = 19.dp, onClick = onClick)
+        }
+    }
+}
+
+@Composable
+fun Home(
+    songs: List<Song>, ctl: Ctl, onOpen: () -> Unit, onOpenLib: (LibReq) -> Unit,
+    onFav: () -> Unit, onSleep: () -> Unit
+) {
+    var genre by remember { mutableStateOf<String?>(null) }
+    val genres = remember(songs) {
+        songs.map { it.genre }.filter { it.isNotBlank() && !it.startsWith("<") }
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(6).map { it.key }
+    }
+    val pool = remember(songs, genre) { if (genre == null) songs else songs.filter { it.genre == genre } }
+    val plays = ctl.plays
+    val hasPlays = pool.any { (plays[it.id] ?: 0) > 0 }
+    val popular = remember(pool, plays, hasPlays) {
+        if (hasPlays) pool.filter { (plays[it.id] ?: 0) > 0 }.sortedByDescending { plays[it.id] ?: 0 }.take(12)
+        else pool.sortedByDescending { it.added }.take(12)
+    }
+    val artists = remember(pool) {
+        pool.groupBy { it.artist }.entries.sortedByDescending { it.value.size }.take(10).map { it.key to it.value.first() }
+    }
+    val albums = remember(pool) {
+        pool.groupBy { it.album }.entries.sortedByDescending { e -> e.value.maxOf { s -> s.added } }.take(8)
+            .map { Triple(it.key, it.value.first(), it.value.size) }
+    }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                EMark(38.dp)
+                Spacer(Modifier.width(8.dp))
+                Wordmark(26)
+                Spacer(Modifier.weight(1f))
+                IconBtn(Ic.Heart, 44.dp, icon = 24.dp, onClick = onFav)
+                IconBtn(Ic.Timer, 44.dp, if (SleepTimer.active) Lime else Fg, icon = 24.dp, onClick = onSleep)
+            }
+        }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                item { Pill("All", genre == null) { genre = null } }
+                items(genres) { g -> Pill(g, genre == g) { genre = g } }
+            }
+        }
+        if (songs.isEmpty()) {
+            item { EmptyHint("No music found on this phone yet.\nAdd some songs and reopen Meliora.") }
+        }
+        if (popular.isNotEmpty()) {
+            item { SectionHeader(if (hasPlays) "Popular Songs" else "Recently Added") { onOpenLib(LibReq(0, null)) } }
+            item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    itemsIndexed(popular) { i, s -> SongCard(s) { ctl.play(popular, i); onOpen() } }
+                }
+            }
+        }
+        if (artists.isNotEmpty()) {
+            item { SectionHeader("Favorite Artists") { onOpenLib(LibReq(2, null)) } }
+            item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    items(artists) { (name, s) ->
+                        Column(
+                            Modifier.width(84.dp).clip(RoundedCornerShape(16.dp)).clickable { onOpenLib(LibReq(2, name)) },
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            ArtBox(s.uri, Modifier.size(78.dp), CircleShape, 260)
+                            Text(name, color = Fg, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
+                }
+            }
+        }
+        if (albums.isNotEmpty()) {
+            item { SectionHeader("New Collection") { onOpenLib(LibReq(1, null)) } }
+            item {
+                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(albums) { (name, first, count) -> AlbumCard(name, first, count) { onOpenLib(LibReq(1, name)) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FavoritesScreen(songs: List<Song>, ctl: Ctl, favs: Favs, onOpen: () -> Unit, onMore: (Song) -> Unit) {
+    val byId = remember(songs) { songs.associateBy { it.id } }
+    val list = favs.ids.mapNotNull { byId[it] }
+    Column(Modifier.fillMaxSize()) {
+        Text("Favorites", color = Fg, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 18.dp))
+        Text("${list.size} songs", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(start = 20.dp, top = 2.dp, bottom = 12.dp))
+        if (list.isEmpty()) {
+            EmptyHint("No favorites yet.\nTap the heart on any song to add it here.")
+        } else {
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionPill(Ic.Play, "PLAY ALL", true) { ctl.play(list, 0, false); onOpen() }
+                ActionPill(Ic.Shuffle, "SHUFFLE", false) { ctl.play(list, list.indices.random(), true); onOpen() }
+            }
+            Spacer(Modifier.height(6.dp))
+            SongList(list, ctl, onOpen, onMore, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+fun SearchScreen(
+    songs: List<Song>, ctl: Ctl, onOpen: () -> Unit, onMore: (Song) -> Unit, onOpenLib: (LibReq) -> Unit
+) {
+    var q by remember { mutableStateOf("") }
+    val res = remember(q, songs) {
+        if (q.isBlank()) emptyList()
+        else songs.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) }
+    }
+    val albums = remember(q, songs) { if (q.isBlank()) emptyList() else songs.map { it.album }.distinct().filter { it.contains(q, true) }.take(6) }
+    val artists = remember(q, songs) { if (q.isBlank()) emptyList() else songs.map { it.artist }.distinct().filter { it.contains(q, true) }.take(6) }
+    val cur = ctl.item?.mediaId
+    Column(Modifier.fillMaxSize()) {
+        Text("Search", color = Fg, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 12.dp))
+        SearchField(q, "Songs, albums, artists") { q = it }
+        Spacer(Modifier.height(8.dp))
+        if (q.isBlank()) {
+            EmptyHint("Type to search your music.")
+        } else if (res.isEmpty() && albums.isEmpty() && artists.isEmpty()) {
+            EmptyHint("Nothing found for \"$q\".")
+        } else {
+            LazyColumn(Modifier.weight(1f)) {
+                if (artists.isNotEmpty()) {
+                    item { Text("ARTISTS", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp)) }
+                    items(artists) { a ->
+                        Text(a, color = Fg, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().clickable { onOpenLib(LibReq(2, a)) }.padding(horizontal = 20.dp, vertical = 12.dp))
+                    }
+                }
+                if (albums.isNotEmpty()) {
+                    item { Text("ALBUMS", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp)) }
+                    items(albums) { a ->
+                        Text(a, color = Fg, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().clickable { onOpenLib(LibReq(1, a)) }.padding(horizontal = 20.dp, vertical = 12.dp))
+                    }
+                }
+                if (res.isNotEmpty()) {
+                    item { Text("SONGS", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp)) }
+                    items(res.size.coerceAtMost(60)) { i ->
+                        val s = res[i]
+                        SongRow(s, s.id.toString() == cur, ctl.playing, { ctl.play(res, i); onOpen() }, { onMore(s) })
+                    }
+                }
+            }
+        }
+    }
+}
