@@ -102,7 +102,7 @@ fun PlaylistCard(p: Playlist, first: Song?, delayMs: Int, onOpen: () -> Unit, on
             Text("${p.songs.size} songs", color = Color(0xB3FFFFFF), fontSize = 12.sp)
         }
         Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-            IconBtn(Ic.Play, 36.dp, Color.Black, Lime, icon = 17.dp, onClick = onPlay)
+            IconBtn(Ic.Play, 36.dp, OnLime, Lime, icon = 17.dp, onClick = onPlay)
         }
     }
 }
@@ -114,7 +114,7 @@ fun NewPlaylistCard(onClick: () -> Unit) {
             .background(Chip).border(1.dp, Faint, RoundedCornerShape(24.dp)),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
     ) {
-        Box(Modifier.size(46.dp).clip(CircleShape).background(Lime), contentAlignment = Alignment.Center) { Ico(Ic.Plus, 24.dp, Color.Black) }
+        Box(Modifier.size(46.dp).clip(CircleShape).background(Lime), contentAlignment = Alignment.Center) { Ico(Ic.Plus, 24.dp, OnLime) }
         Text("New playlist", color = Fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
     }
 }
@@ -176,9 +176,7 @@ fun Home(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 14.dp, bottom = 14.dp).appear(), verticalAlignment = Alignment.CenterVertically) {
-                EMark(40.dp)
-                Spacer(Modifier.width(10.dp))
-                Wordmark(26)
+                LogoLockup(40.dp, 26)
                 Spacer(Modifier.weight(1f))
                 IconBtn(Ic.Heart, 44.dp, icon = 24.dp, onClick = onFav)
                 IconBtn(Ic.Timer, 44.dp, if (SleepTimer.active) Lime else Fg, icon = 24.dp, onClick = onSleep)

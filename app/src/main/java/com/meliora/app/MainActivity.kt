@@ -131,9 +131,7 @@ fun App(ctl: Ctl, pls: Playlists, favs: Favs, settings: AppSettings) {
         if (!granted) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(32.dp), verticalArrangement = Arrangement.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    EMark(48.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Wordmark(30)
+                    LogoLockup(48.dp, 30)
                 }
                 Spacer(Modifier.height(18.dp))
                 Text("Allow access to your audio files so Meliora can show your music.", color = Dim, fontSize = 15.sp)

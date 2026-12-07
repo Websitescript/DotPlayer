@@ -56,8 +56,27 @@ import kotlin.math.sin
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.gestures.detectDragGestures
 
-val Lime = Color(0xFFC8F31D)
+val DEFAULT_ACCENT: Int = 0xFFC8F31D.toInt()
+
+object ThemeState {
+    var accent by mutableStateOf(Color(0xFFC8F31D))
+}
+
+/** The accent colour the person picked in Settings (reads state, so everything using it recolours live). */
+val Lime: Color get() = ThemeState.accent
+/** Text/icon colour that stays readable on top of the accent. */
+val OnLime: Color get() = if (ThemeState.accent.luminance() > 0.45f) Color.Black else Color.White
+
+fun mix(a: Color, b: Color, t: Float): Color = lerp(a, b, t)
+fun tint(alpha: Float): Color {
+    val c = ThemeState.accent
+    return Color(c.red * 0.55f, c.green * 0.55f, c.blue * 0.55f, alpha)
+}
 val Bg = Color(0xFF0E0F0D)
 val Fg = Color.White
 val Dim = Color(0xFF8E9088)
@@ -70,13 +89,13 @@ val Danger = Color(0xFFE5484D)
 fun Modifier.backdrop(): Modifier = this.background(Bg).drawBehind {
     drawRect(
         Brush.radialGradient(
-            listOf(Color(0x4D7A9A10), Color.Transparent),
+            listOf(tint(0.30f), Color.Transparent),
             center = Offset(size.width * 0.95f, size.height * 0.92f), radius = size.width * 1.15f
         )
     )
     drawRect(
         Brush.radialGradient(
-            listOf(Color(0x2E4B6A10), Color.Transparent),
+            listOf(tint(0.18f), Color.Transparent),
             center = Offset(size.width * 0.05f, size.height * 0.02f), radius = size.width * 0.9f
         )
     )
@@ -92,6 +111,16 @@ fun Wordmark(size: Int = 26) {
     Text("ELIORA", color = Fg, fontSize = size.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
 }
 
+/** The M mark acts as the first letter, so the gap to ELIORA is kept tight: reads "MELIORA". */
+@Composable
+fun LogoLockup(mark: Dp, text: Int, markModifier: Modifier = Modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(markModifier) { EMark(mark) }
+        Spacer(Modifier.width(2.dp))
+        Wordmark(text)
+    }
+}
+
 @Composable
 fun Splash(onDone: () -> Unit) {
     val a = remember { Animatable(0f) }
@@ -102,11 +131,11 @@ fun Splash(onDone: () -> Unit) {
     }
     Box(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0B0D0A), Color(0xFF1E2B08))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF0B0D0A), mix(Color(0xFF0B0D0A), Lime, 0.16f))))
             .drawBehind {
                 drawRect(
                     Brush.radialGradient(
-                        listOf(Color(0x555C7A0C), Color.Transparent),
+                        listOf(tint(0.33f), Color.Transparent),
                         center = Offset(size.width * 0.5f, size.height * 0.88f), radius = size.width
                     )
                 )
@@ -122,9 +151,7 @@ fun Splash(onDone: () -> Unit) {
             },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.graphicsLayer { rotationZ = (1f - a.value) * -40f }) { EMark(58.dp) }
-            Spacer(Modifier.width(10.dp))
-            Wordmark(36)
+            LogoLockup(58.dp, 36, Modifier.graphicsLayer { rotationZ = (1f - a.value) * -40f })
         }
     }
 }

@@ -71,7 +71,7 @@ fun PlayButton(ctl: Ctl, box: Dp) {
         }
         Box(Modifier.bounceClick { ctl.toggle() }.size(box).clip(CircleShape).background(Lime), contentAlignment = Alignment.Center) {
             Crossfade(ctl.playing, animationSpec = tween(180), label = "pp") { p ->
-                Ico(if (p) Ic.Pause else Ic.Play, box * 0.43f, Color.Black)
+                Ico(if (p) Ic.Pause else Ic.Play, box * 0.43f, OnLime)
             }
         }
     }
@@ -144,7 +144,7 @@ fun SeekBar(pos: Long, dur: Long, onSeek: (Long) -> Unit, modifier: Modifier = M
         drawRoundRect(Faint, Offset(0f, y - h / 2), Size(w, h), CornerRadius(h / 2))
         val fw = (w * frac).coerceAtLeast(h)
         drawRoundRect(
-            Brush.horizontalGradient(listOf(Color(0xFF8DB50E), Lime, Color(0xFFEAFF7A)), startX = 0f, endX = fw),
+            Brush.horizontalGradient(listOf(mix(Lime, Color.Black, 0.25f), Lime, mix(Lime, Color.White, 0.45f)), startX = 0f, endX = fw),
             Offset(0f, y - h / 2), Size(fw, h), CornerRadius(h / 2)
         )
         val r = (if (drag != null) 8.dp else 6.dp).toPx()

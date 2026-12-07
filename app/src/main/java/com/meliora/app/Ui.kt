@@ -72,7 +72,7 @@ fun Modifier.bounceClick(onClick: () -> Unit): Modifier {
 @Composable
 fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
     val bg by animateColorAsState(if (selected) Lime else Chip, tween(220), label = "pillbg")
-    val fgc by animateColorAsState(if (selected) Color.Black else Fg, tween(220), label = "pillfg")
+    val fgc by animateColorAsState(if (selected) OnLime else Fg, tween(220), label = "pillfg")
     Text(
         text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = fgc, maxLines = 1,
         modifier = Modifier.bounceClick(onClick).clip(CircleShape).background(bg).padding(horizontal = 16.dp, vertical = 9.dp)
@@ -85,9 +85,9 @@ fun ActionPill(k: Ic, label: String, filled: Boolean, onClick: () -> Unit) {
         Modifier.bounceClick(onClick).clip(CircleShape).background(if (filled) Lime else Chip).padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Ico(k, 16.dp, if (filled) Color.Black else Fg)
+        Ico(k, 16.dp, if (filled) OnLime else Fg)
         Spacer(Modifier.width(6.dp))
-        Text(label, color = if (filled) Color.Black else Fg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = if (filled) OnLime else Fg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -140,7 +140,7 @@ fun ArtBox(uri: Uri?, modifier: Modifier, shape: Shape = RoundedCornerShape(0.dp
         }
     }
     Box(
-        modifier.clip(shape).background(Brush.linearGradient(listOf(Color(0xFF2A3A10), Color(0xFF11140C)))),
+        modifier.clip(shape).background(Brush.linearGradient(listOf(mix(Color(0xFF11140C), Lime, 0.22f), Color(0xFF11140C)))),
         contentAlignment = Alignment.Center
     ) {
         val b = bmp
@@ -204,7 +204,7 @@ fun CheckDot(on: Boolean) {
     Box(
         Modifier.size(26.dp).clip(CircleShape).then(if (on) Modifier.background(Lime) else Modifier.border(1.dp, Faint, CircleShape)),
         contentAlignment = Alignment.Center
-    ) { if (on) Ico(Ic.Check, 15.dp, Color.Black) }
+    ) { if (on) Ico(Ic.Check, 15.dp, OnLime) }
 }
 
 @Composable
@@ -326,7 +326,7 @@ fun Mini(ctl: Ctl, onOpen: () -> Unit) {
                 Text(m.mediaMetadata.artist?.toString() ?: "", color = Dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconBtn(Ic.Prev, 40.dp, Fg, icon = 20.dp) { ctl.prev() }
-            IconBtn(if (ctl.playing) Ic.Pause else Ic.Play, 44.dp, Color.Black, Lime, icon = 22.dp) { ctl.toggle() }
+            IconBtn(if (ctl.playing) Ic.Pause else Ic.Play, 44.dp, OnLime, Lime, icon = 22.dp) { ctl.toggle() }
             IconBtn(Ic.Next, 40.dp, Fg, icon = 20.dp) { ctl.next() }
         }
         Spacer(Modifier.height(8.dp))
@@ -344,7 +344,7 @@ fun NavBar(sel: Int, onSel: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(36.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF181B13), Color(0xFF222B12), Color(0xFF181B13))))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF181B13), mix(Color(0xFF181B13), Lime, 0.14f), Color(0xFF181B13))))
             .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(36.dp))
             .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
@@ -352,7 +352,7 @@ fun NavBar(sel: Int, onSel: (Int) -> Unit) {
         navIcons.forEachIndexed { i, ic ->
             val on = i == sel
             val bg by animateColorAsState(if (on) Lime else Color.Transparent, tween(260), label = "navbg")
-            val tint by animateColorAsState(if (on) Color.Black else Color(0xCCFFFFFF), tween(260), label = "navtint")
+            val tint by animateColorAsState(if (on) OnLime else Color(0xCCFFFFFF), tween(260), label = "navtint")
             Row(
                 Modifier.bounceClick { onSel(i) }.clip(CircleShape).background(bg)
                     .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 300f))
@@ -361,7 +361,7 @@ fun NavBar(sel: Int, onSel: (Int) -> Unit) {
             ) {
                 Ico(ic, 24.dp, tint, filled = on)
                 AnimatedVisibility(on, enter = fadeIn(tween(220)) + expandHorizontally(), exit = fadeOut(tween(100)) + shrinkHorizontally()) {
-                    Text(navLabels[i], color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                    Text(navLabels[i], color = OnLime, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }

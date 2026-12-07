@@ -10,6 +10,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import org.json.JSONArray
@@ -123,5 +125,11 @@ class Favs(ctx: Context) {
 class AppSettings(ctx: Context) {
     private val sp = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var npStyle by mutableStateOf(sp.getString("np", "image") ?: "image")
+    var iconFollows by mutableStateOf(sp.getBoolean("iconFollows", true))
+
+    init { ThemeState.accent = Color(sp.getInt("accent", DEFAULT_ACCENT)) }
+
     fun chooseStyle(s: String) { npStyle = s; sp.edit().putString("np", s).apply() }
+    fun chooseAccent(c: Color) { ThemeState.accent = c; sp.edit().putInt("accent", c.toArgb()).apply() }
+    fun chooseIconFollow(on: Boolean) { iconFollows = on; sp.edit().putBoolean("iconFollows", on).apply() }
 }

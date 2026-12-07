@@ -56,6 +56,10 @@ import kotlin.math.sin
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.gestures.detectDragGestures
 
 @Composable
 fun PreviewImage() {
@@ -76,8 +80,8 @@ fun PreviewImage() {
             drawRoundRect(if (i < 10) Lime else Color(0x88FFFFFF), Offset(w * 0.1f + step * i, h * 0.80f - bh / 2), Size(step * 0.5f, bh), CornerRadius(2f))
         }
         drawCircle(Lime, w * 0.095f, Offset(w * 0.5f, h * 0.915f))
-        drawRoundRect(Color.Black, Offset(w * 0.465f, h * 0.9f), Size(w * 0.026f, h * 0.03f), CornerRadius(2f))
-        drawRoundRect(Color.Black, Offset(w * 0.51f, h * 0.9f), Size(w * 0.026f, h * 0.03f), CornerRadius(2f))
+        drawRoundRect(OnLime, Offset(w * 0.465f, h * 0.9f), Size(w * 0.026f, h * 0.03f), CornerRadius(2f))
+        drawRoundRect(OnLime, Offset(w * 0.51f, h * 0.9f), Size(w * 0.026f, h * 0.03f), CornerRadius(2f))
         drawCircle(Color(0x88FFFFFF), w * 0.025f, Offset(w * 0.14f, h * 0.915f))
         drawCircle(Color(0x88FFFFFF), w * 0.025f, Offset(w * 0.86f, h * 0.915f))
     }
@@ -89,8 +93,10 @@ fun PreviewDisc() {
         val w = size.width
         val h = size.height
         val c = Offset(w * 0.5f, h * 0.34f)
+        val d = mix(Color(0xFF0E0F0D), Lime, 0.25f)
+        val l = mix(Color(0xFF0E0F0D), Lime, 0.45f)
         drawCircle(
-            Brush.sweepGradient(listOf(Color(0xFF2A3A10), Color(0xFF5A7A1A), Color(0xFF2A3A10), Color(0xFF5A7A1A), Color(0xFF2A3A10)), c),
+            Brush.sweepGradient(listOf(d, l, d, l, d), c),
             w * 0.37f, c
         )
         for (k in 1..4) drawCircle(Color(0x14FFFFFF), w * (0.12f + k * 0.065f), c, style = Stroke(1f))
@@ -101,13 +107,13 @@ fun PreviewDisc() {
         drawRoundRect(Color(0x88FFFFFF), Offset(w * 0.1f, h * 0.705f), Size(w * 0.3f, h * 0.016f), CornerRadius(4f))
         drawRoundRect(Faint, Offset(w * 0.1f, h * 0.775f), Size(w * 0.8f, 6f), CornerRadius(3f))
         drawRoundRect(
-            Brush.horizontalGradient(listOf(Color(0xFF9BC40F), Lime, Color(0xFFEAFF7A)), w * 0.1f, w * 0.45f),
+            Brush.horizontalGradient(listOf(mix(Lime, Color.Black, 0.25f), Lime, mix(Lime, Color.White, 0.45f)), w * 0.1f, w * 0.45f),
             Offset(w * 0.1f, h * 0.775f), Size(w * 0.35f, 6f), CornerRadius(3f)
         )
         drawCircle(Color.White, 7f, Offset(w * 0.45f, h * 0.775f + 3f))
         drawCircle(Lime, w * 0.095f, Offset(w * 0.5f, h * 0.9f))
-        drawRoundRect(Color.Black, Offset(w * 0.465f, h * 0.885f), Size(w * 0.026f, h * 0.03f), CornerRadius(2f))
-        drawRoundRect(Color.Black, Offset(w * 0.51f, h * 0.885f), Size(w * 0.026f, h * 0.03f), CornerRadius(2f))
+        drawRoundRect(OnLime, Offset(w * 0.465f, h * 0.885f), Size(w * 0.026f, h * 0.03f), CornerRadius(2f))
+        drawRoundRect(OnLime, Offset(w * 0.51f, h * 0.885f), Size(w * 0.026f, h * 0.03f), CornerRadius(2f))
         drawCircle(Color(0x88FFFFFF), w * 0.025f, Offset(w * 0.14f, h * 0.9f))
         drawCircle(Color(0x88FFFFFF), w * 0.025f, Offset(w * 0.86f, h * 0.9f))
     }
@@ -133,9 +139,128 @@ fun StyleCard(selected: Boolean, label: String, sub: String, modifier: Modifier,
 }
 
 @Composable
+fun ColorPicker(initial: Color, onApply: (Color) -> Unit) {
+    val hsv0 = remember(initial) { FloatArray(3).also { android.graphics.Color.colorToHSV(initial.toArgb(), it) } }
+    var h by remember(initial) { mutableFloatStateOf(hsv0[0]) }
+    var s by remember(initial) { mutableFloatStateOf(hsv0[1]) }
+    var v by remember(initial) { mutableFloatStateOf(hsv0[2]) }
+    val cur = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)))
+    val hueColor = Color(android.graphics.Color.HSVToColor(floatArrayOf(h, 1f, 1f)))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Card).padding(14.dp)) {
+        Canvas(
+            Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(14.dp))
+                .pointerInput(Unit) {
+                    detectTapGestures { o ->
+                        s = (o.x / size.width).coerceIn(0f, 1f)
+                        v = 1f - (o.y / size.height).coerceIn(0f, 1f)
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectDragGestures { ch, _ ->
+                        s = (ch.position.x / size.width).coerceIn(0f, 1f)
+                        v = 1f - (ch.position.y / size.height).coerceIn(0f, 1f)
+                    }
+                }
+        ) {
+            drawRect(Brush.horizontalGradient(listOf(Color.White, hueColor)))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+            val p = Offset(s * this.size.width, (1f - v) * this.size.height)
+            drawCircle(Color.White, 11.dp.toPx(), p, style = Stroke(3.dp.toPx()))
+            drawCircle(cur, 8.dp.toPx(), p)
+        }
+        Spacer(Modifier.height(14.dp))
+        Canvas(
+            Modifier.fillMaxWidth().height(28.dp).clip(CircleShape)
+                .pointerInput(Unit) { detectTapGestures { o -> h = (o.x / size.width).coerceIn(0f, 1f) * 359.9f } }
+                .pointerInput(Unit) { detectDragGestures { ch, _ -> h = (ch.position.x / size.width).coerceIn(0f, 1f) * 359.9f } }
+        ) {
+            drawRect(Brush.horizontalGradient((0..6).map { Color(android.graphics.Color.HSVToColor(floatArrayOf(it * 60f, 1f, 1f))) }))
+            val x = (h / 359.9f).coerceIn(0f, 1f) * this.size.width
+            drawCircle(Color.White, 12.dp.toPx(), Offset(x.coerceIn(12.dp.toPx(), this.size.width - 12.dp.toPx()), this.size.height / 2), style = Stroke(3.dp.toPx()))
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(cur).border(1.dp, Faint, CircleShape))
+            Spacer(Modifier.width(12.dp))
+            Text("#%06X".format(cur.toArgb() and 0xFFFFFF), color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(
+                "APPLY", color = if (cur.luminance() > 0.45f) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.bounceClick { onApply(cur) }.clip(CircleShape).background(cur).padding(horizontal = 22.dp, vertical = 11.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun SwatchRow(onPick: (Color) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ICON_PRESETS.forEach { p ->
+            val on = ThemeState.accent == p.c
+            Box(
+                Modifier.bounceClick { onPick(p.c) }.size(44.dp).clip(CircleShape).background(p.c)
+                    .then(if (on) Modifier.border(3.dp, Color.White, CircleShape) else Modifier),
+                contentAlignment = Alignment.Center
+            ) { if (on) Ico(Ic.Check, 20.dp, if (p.c.luminance() > 0.45f) Color.Black else Color.White) }
+        }
+    }
+}
+
+@Composable
+fun ToggleRow(label: String, sub: String, on: Boolean, onToggle: () -> Unit) {
+    val x by animateDpAsState(if (on) 20.dp else 0.dp, tween(200), label = "knob")
+    val track by animateColorAsState(if (on) Lime else Faint, tween(200), label = "track")
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Card).clickable(onClick = onToggle).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(sub, color = Dim, fontSize = 12.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.width(50.dp).height(30.dp).clip(CircleShape).background(track).padding(3.dp)) {
+            Box(Modifier.offset(x = x).size(24.dp).clip(CircleShape).background(Color.White))
+        }
+    }
+}
+
+@Composable
 fun SettingsScreen(settings: AppSettings) {
+    val ctx = LocalContext.current
+    val applyColor: (Color) -> Unit = { c0 ->
+        // very dark colours would disappear on the dark background, so lift them a little
+        val c = if (c0.luminance() < 0.1f) mix(c0, Color.White, 0.35f) else c0
+        settings.chooseAccent(c)
+        if (settings.iconFollows) applyLauncherIcon(ctx, c)
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("Settings", color = Fg, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp, bottom = 18.dp))
+
+        Text("THEME COLOR", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        SwatchRow(applyColor)
+        Spacer(Modifier.height(14.dp))
+        ColorPicker(ThemeState.accent, applyColor)
+        Spacer(Modifier.height(12.dp))
+        ToggleRow(
+            "Change app icon too", "Switches the launcher icon to the closest matching color", settings.iconFollows
+        ) {
+            settings.chooseIconFollow(!settings.iconFollows)
+            if (settings.iconFollows) applyLauncherIcon(ctx, ThemeState.accent)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ActionPill(Ic.Plus, "EXACT-COLOR ICON ON HOME SCREEN", false) {
+                if (!pinExactIcon(ctx, ThemeState.accent)) toast(ctx, "This launcher can't add icons from apps")
+            }
+            ActionPill(Ic.Close, "RESET", false) { applyColor(Color(DEFAULT_ACCENT)) }
+        }
+        Text(
+            "The app icon switches between 8 built-in colors. For the exact color you picked, add an extra icon to your home screen.",
+            color = Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)
+        )
+
+        Spacer(Modifier.height(28.dp))
         Text("NOW PLAYING STYLE", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -151,7 +276,7 @@ fun SettingsScreen(settings: AppSettings) {
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("Meliora", color = Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Version 1.2 · plays music stored on your phone", color = Dim, fontSize = 12.sp)
+                Text("Version 1.3 · plays music stored on your phone", color = Dim, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(24.dp))
