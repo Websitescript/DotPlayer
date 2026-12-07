@@ -53,6 +53,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.res.painterResource
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 
@@ -139,16 +142,25 @@ fun App(ctl: Ctl, pls: Playlists, favs: Favs, settings: AppSettings) {
             }
         } else {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                Box(Modifier.weight(1f)) {
-                    when (nav) {
-                        0 -> Home(songs, ctl, { open = true }, { libReq = it; nav = 1 }, { nav = 3 }, { showSleep = true })
+                AnimatedContent(
+                    targetState = nav,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = { (fadeIn(tween(280)) + slideInVertically(tween(280)) { it / 20 }) togetherWith fadeOut(tween(140)) },
+                    label = "tabs"
+                ) { n ->
+                    when (n) {
+                        0 -> Home(songs, ctl, pls, { open = true }, { libReq = it; nav = 1 }, { nav = 3 }, { showSleep = true })
                         1 -> LibraryScreen(songs, ctl, pls, libReq, { libReq = null }, blocked, { open = true }, { menuSong = it })
                         2 -> SearchScreen(songs, ctl, { open = true }, { menuSong = it }, { libReq = it; nav = 1 })
                         3 -> FavoritesScreen(songs, ctl, favs, { open = true }, { menuSong = it })
                         else -> SettingsScreen(settings)
                     }
                 }
-                Mini(ctl) { open = true }
+                AnimatedVisibility(
+                    ctl.item != null,
+                    enter = slideInVertically(tween(350)) { it } + fadeIn(tween(350)),
+                    exit = slideOutVertically(tween(250)) { it } + fadeOut(tween(250))
+                ) { Mini(ctl) { open = true } }
                 NavBar(nav) { nav = it }
                 Spacer(Modifier.navigationBarsPadding())
             }

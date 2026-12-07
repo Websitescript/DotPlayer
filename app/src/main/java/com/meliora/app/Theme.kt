@@ -53,6 +53,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.res.painterResource
 
 val Lime = Color(0xFFC8F31D)
 val Bg = Color(0xFF0E0F0D)
@@ -80,19 +83,8 @@ fun Modifier.backdrop(): Modifier = this.background(Bg).drawBehind {
 }
 
 @Composable
-fun EMark(sz: Dp, disc: Color = Color.White, ink: Color = Color.Black) {
-    Canvas(Modifier.size(sz)) {
-        val w = this.size.width
-        drawCircle(disc, w / 2)
-        val p = Path().apply {
-            moveTo(w * 0.27f, w * 0.70f)
-            lineTo(w * 0.37f, w * 0.32f)
-            lineTo(w * 0.50f, w * 0.58f)
-            lineTo(w * 0.63f, w * 0.32f)
-            lineTo(w * 0.73f, w * 0.70f)
-        }
-        drawPath(p, ink, style = Stroke(w * 0.12f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
+fun EMark(sz: Dp) {
+    Image(painterResource(R.drawable.logo_white), null, Modifier.size(sz))
 }
 
 @Composable
@@ -104,8 +96,8 @@ fun Wordmark(size: Int = 26) {
 fun Splash(onDone: () -> Unit) {
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        a.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
-        delay(900)
+        a.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 90f))
+        delay(800)
         onDone()
     }
     Box(
@@ -123,10 +115,14 @@ fun Splash(onDone: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Row(
-            Modifier.graphicsLayer { alpha = a.value; scaleX = 0.88f + 0.12f * a.value; scaleY = 0.88f + 0.12f * a.value },
+            Modifier.graphicsLayer {
+                alpha = a.value.coerceIn(0f, 1f)
+                val sc = 0.6f + 0.4f * a.value
+                scaleX = sc; scaleY = sc
+            },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            EMark(56.dp)
+            Box(Modifier.graphicsLayer { rotationZ = (1f - a.value) * -40f }) { EMark(58.dp) }
             Spacer(Modifier.width(10.dp))
             Wordmark(36)
         }

@@ -53,13 +53,26 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.res.painterResource
 
-data class LibReq(val tab: Int, val name: String?)
+data class LibReq(val tab: Int, val name: String?, val plId: Long? = null)
+
+@Composable
+fun Modifier.appear(delayMs: Int = 0): Modifier {
+    val a = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(delayMs.toLong())
+        a.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
+    }
+    return this.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * 40f }
+}
 
 @Composable
 fun SectionHeader(title: String, onMore: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 22.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 14.dp, top = 22.dp, bottom = 10.dp).appear(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, color = Fg, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -68,8 +81,8 @@ fun SectionHeader(title: String, onMore: () -> Unit) {
 }
 
 @Composable
-fun SongCard(s: Song, onClick: () -> Unit) {
-    Box(Modifier.width(152.dp).height(204.dp).clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick)) {
+fun SongCard(s: Song, delayMs: Int, onClick: () -> Unit) {
+    Box(Modifier.appear(delayMs).bounceClick(onClick).width(152.dp).height(204.dp).clip(RoundedCornerShape(24.dp))) {
         ArtBox(s.uri, Modifier.fillMaxSize(), px = 420)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color(0xD9000000))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
@@ -80,8 +93,35 @@ fun SongCard(s: Song, onClick: () -> Unit) {
 }
 
 @Composable
-fun AlbumCard(name: String, first: Song, count: Int, onClick: () -> Unit) {
-    Box(Modifier.width(264.dp).height(158.dp).clip(RoundedCornerShape(26.dp)).clickable(onClick = onClick)) {
+fun PlaylistCard(p: Playlist, first: Song?, delayMs: Int, onOpen: () -> Unit, onPlay: () -> Unit) {
+    Box(Modifier.appear(delayMs).bounceClick(onOpen).width(150.dp).height(150.dp).clip(RoundedCornerShape(24.dp))) {
+        ArtBox(first?.uri, Modifier.fillMaxSize(), px = 380)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Color(0xD9000000))))
+        Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+            Text(p.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${p.songs.size} songs", color = Color(0xB3FFFFFF), fontSize = 12.sp)
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            IconBtn(Ic.Play, 36.dp, Color.Black, Lime, icon = 17.dp, onClick = onPlay)
+        }
+    }
+}
+
+@Composable
+fun NewPlaylistCard(onClick: () -> Unit) {
+    Column(
+        Modifier.appear().bounceClick(onClick).width(150.dp).height(150.dp).clip(RoundedCornerShape(24.dp))
+            .background(Chip).border(1.dp, Faint, RoundedCornerShape(24.dp)),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+    ) {
+        Box(Modifier.size(46.dp).clip(CircleShape).background(Lime), contentAlignment = Alignment.Center) { Ico(Ic.Plus, 24.dp, Color.Black) }
+        Text("New playlist", color = Fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
+fun AlbumCard(name: String, first: Song, count: Int, delayMs: Int, onClick: () -> Unit) {
+    Box(Modifier.appear(delayMs).bounceClick(onClick).width(264.dp).height(158.dp).clip(RoundedCornerShape(26.dp))) {
         ArtBox(first.uri, Modifier.fillMaxSize(), px = 520)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xC0000000), 1f to Color(0x30000000))))
         Column(Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 14.dp, end = 16.dp)) {
@@ -96,15 +136,29 @@ fun AlbumCard(name: String, first: Song, count: Int, onClick: () -> Unit) {
 
 @Composable
 fun Home(
-    songs: List<Song>, ctl: Ctl, onOpen: () -> Unit, onOpenLib: (LibReq) -> Unit,
+    songs: List<Song>, ctl: Ctl, pls: Playlists, onOpen: () -> Unit, onOpenLib: (LibReq) -> Unit,
     onFav: () -> Unit, onSleep: () -> Unit
 ) {
-    var genre by remember { mutableStateOf<String?>(null) }
-    val genres = remember(songs) {
-        songs.map { it.genre }.filter { it.isNotBlank() && !it.startsWith("<") }
-            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(6).map { it.key }
+    // filter: null = All, (0, name) = artist, (1, name) = genre
+    var sel by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var newDlg by remember { mutableStateOf(false) }
+    val byId = remember(songs) { songs.associateBy { it.id } }
+    val chipArtists = remember(songs) {
+        songs.groupBy { it.artist }.entries.filter { it.key != "Unknown artist" }
+            .sortedByDescending { it.value.size }.take(8).map { it.key }
     }
-    val pool = remember(songs, genre) { if (genre == null) songs else songs.filter { it.genre == genre } }
+    val chipGenres = remember(songs) {
+        songs.map { it.genre }.filter { it.isNotBlank() && !it.startsWith("<") }
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(5).map { it.key }
+    }
+    val pool = remember(songs, sel) {
+        val f = sel
+        when {
+            f == null -> songs
+            f.first == 0 -> songs.filter { it.artist == f.second }
+            else -> songs.filter { it.genre == f.second }
+        }
+    }
     val plays = ctl.plays
     val hasPlays = pool.any { (plays[it.id] ?: 0) > 0 }
     val popular = remember(pool, plays, hasPlays) {
@@ -121,9 +175,9 @@ fun Home(
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                EMark(38.dp)
-                Spacer(Modifier.width(8.dp))
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 14.dp, bottom = 14.dp).appear(), verticalAlignment = Alignment.CenterVertically) {
+                EMark(40.dp)
+                Spacer(Modifier.width(10.dp))
                 Wordmark(26)
                 Spacer(Modifier.weight(1f))
                 IconBtn(Ic.Heart, 44.dp, icon = 24.dp, onClick = onFav)
@@ -131,9 +185,10 @@ fun Home(
             }
         }
         item {
-            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { Pill("All", genre == null) { genre = null } }
-                items(genres) { g -> Pill(g, genre == g) { genre = g } }
+            LazyRow(Modifier.appear(80), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                item { Pill("All", sel == null) { sel = null } }
+                items(chipArtists) { a -> Pill(a, sel == (0 to a)) { sel = 0 to a } }
+                items(chipGenres) { g -> Pill(g, sel == (1 to g)) { sel = 1 to g } }
             }
         }
         if (songs.isEmpty()) {
@@ -143,7 +198,20 @@ fun Home(
             item { SectionHeader(if (hasPlays) "Popular Songs" else "Recently Added") { onOpenLib(LibReq(0, null)) } }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    itemsIndexed(popular) { i, s -> SongCard(s) { ctl.play(popular, i); onOpen() } }
+                    itemsIndexed(popular) { i, s -> SongCard(s, (i * 60).coerceAtMost(360)) { ctl.play(popular, i); onOpen() } }
+                }
+            }
+        }
+        item { SectionHeader("Playlists") { onOpenLib(LibReq(3, null)) } }
+        item {
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                item { NewPlaylistCard { newDlg = true } }
+                itemsIndexed(pls.list, key = { _, p -> p.id }) { i, p ->
+                    PlaylistCard(
+                        p, p.songs.firstNotNullOfOrNull { byId[it] }, ((i + 1) * 60).coerceAtMost(360),
+                        { onOpenLib(LibReq(3, null, p.id)) },
+                        { val l = p.songs.mapNotNull { byId[it] }; if (l.isNotEmpty()) { ctl.play(l, 0, false); onOpen() } }
+                    )
                 }
             }
         }
@@ -151,9 +219,9 @@ fun Home(
             item { SectionHeader("Favorite Artists") { onOpenLib(LibReq(2, null)) } }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    items(artists) { (name, s) ->
+                    itemsIndexed(artists) { i, (name, s) ->
                         Column(
-                            Modifier.width(84.dp).clip(RoundedCornerShape(16.dp)).clickable { onOpenLib(LibReq(2, name)) },
+                            Modifier.appear((i * 50).coerceAtMost(300)).bounceClick { onOpenLib(LibReq(2, name)) }.width(84.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             ArtBox(s.uri, Modifier.size(78.dp), CircleShape, 260)
@@ -167,10 +235,15 @@ fun Home(
             item { SectionHeader("New Collection") { onOpenLib(LibReq(1, null)) } }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(albums) { (name, first, count) -> AlbumCard(name, first, count) { onOpenLib(LibReq(1, name)) } }
+                    itemsIndexed(albums) { i, (name, first, count) ->
+                        AlbumCard(name, first, count, (i * 60).coerceAtMost(300)) { onOpenLib(LibReq(1, name)) }
+                    }
                 }
             }
         }
+    }
+    if (newDlg) {
+        NameDialog("NEW PLAYLIST", "", { val p = pls.create(it); newDlg = false; onOpenLib(LibReq(3, null, p.id)) }, { newDlg = false })
     }
 }
 

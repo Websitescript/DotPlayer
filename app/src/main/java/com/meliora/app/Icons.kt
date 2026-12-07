@@ -15,9 +15,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 enum class Ic {
     Down, Up, Back, Play, Pause, Prev, Next, Shuffle, Repeat, RepeatOne, Plus, Check, Trash, Close, More,
@@ -30,8 +27,9 @@ private fun poly(vararg p: Float): Path = Path().apply {
     while (i < p.size) { lineTo(p[i], p[i + 1]); i += 2 }
 }
 
+/** filled = the "selected" look used by the navigation bar; cut = colour of the details cut out of a filled icon. */
 @Composable
-fun Ico(k: Ic, sz: Dp = 24.dp, color: Color = Fg) {
+fun Ico(k: Ic, sz: Dp = 24.dp, color: Color = Fg, filled: Boolean = false, cut: Color = Lime) {
     Canvas(Modifier.size(sz)) {
         val st = Stroke(width = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         val sc = this.size.width / 24f
@@ -82,17 +80,32 @@ fun Ico(k: Ic, sz: Dp = 24.dp, color: Color = Fg) {
                         cubicTo(21f, 14.5f, 12f, 21f, 12f, 21f)
                         close()
                     }
-                    if (k == Ic.HeartFill) drawPath(hp, color) else drawPath(hp, color, style = st)
+                    if (k == Ic.HeartFill || filled) { drawPath(hp, color); drawPath(hp, color, style = st) } else drawPath(hp, color, style = st)
                 }
-                Ic.Home -> { line(4.5f, 11f, 12f, 4.5f, 19.5f, 11f); line(6.5f, 10f, 6.5f, 19.5f, 17.5f, 19.5f, 17.5f, 10f); line(10f, 19.5f, 10f, 14f, 14f, 14f, 14f, 19.5f) }
-                Ic.Library -> { drawRoundRect(color, Offset(4f, 8f), Size(16f, 12f), CornerRadius(3f), style = st); line(7f, 4.5f, 17f, 4.5f) }
-                Ic.Search -> { drawCircle(color, 6.5f, Offset(11f, 11f), style = st); line(16f, 16f, 20.5f, 20.5f) }
+                Ic.Home -> {
+                    val hp = poly(4f, 10.5f, 12f, 3.8f, 20f, 10.5f, 20f, 19.5f, 14.8f, 19.5f, 14.8f, 14.5f, 9.2f, 14.5f, 9.2f, 19.5f, 4f, 19.5f)
+                    hp.close()
+                    if (filled) { drawPath(hp, color); drawPath(hp, color, style = st) } else drawPath(hp, color, style = st)
+                }
+                Ic.Library -> {
+                    drawRoundRect(color.copy(alpha = 0.55f), Offset(6f, 3.4f), Size(12f, 3f), CornerRadius(1.5f))
+                    if (filled) drawRoundRect(color, Offset(3.5f, 8f), Size(17f, 12.5f), CornerRadius(3.2f))
+                    else drawRoundRect(color, Offset(3.5f, 8f), Size(17f, 12.5f), CornerRadius(3.2f), style = st)
+                    val tri = poly(10.2f, 11.6f, 15.2f, 14.25f, 10.2f, 16.9f)
+                    tri.close()
+                    if (filled) drawPath(tri, cut) else { drawPath(tri, color); drawPath(tri, color, style = st) }
+                }
+                Ic.Search -> {
+                    val sw = if (filled) Stroke(width = 2.9f, cap = StrokeCap.Round, join = StrokeJoin.Round) else st
+                    drawCircle(color, 6.3f, Offset(10.8f, 10.8f), style = sw)
+                    drawLine(color, Offset(15.6f, 15.6f), Offset(20.2f, 20.2f), strokeWidth = sw.width, cap = StrokeCap.Round)
+                }
                 Ic.Gear -> {
-                    drawCircle(color, 3f, Offset(12f, 12f), style = st)
-                    drawCircle(color, 6.8f, Offset(12f, 12f), style = st)
-                    for (a in 0 until 8) {
-                        val t = (a * PI / 4).toFloat()
-                        line(12f + cos(t) * 8.8f, 12f + sin(t) * 8.8f, 12f + cos(t) * 10.8f, 12f + sin(t) * 10.8f)
+                    line(4f, 7f, 11.4f, 7f); line(18.6f, 7f, 20f, 7f)
+                    line(4f, 12f, 4.9f, 12f); line(12.1f, 12f, 20f, 12f)
+                    line(4f, 17f, 12.4f, 17f); line(19.6f, 17f, 20f, 17f)
+                    listOf(Offset(15f, 7f), Offset(8.5f, 12f), Offset(16f, 17f)).forEach { o ->
+                        if (filled) drawCircle(color, 3f, o) else drawCircle(color, 2.8f, o, style = st)
                     }
                 }
                 Ic.Note -> { drawCircle(color, 3.2f, Offset(8.5f, 17.5f)); line(11.7f, 17.5f, 11.7f, 5f, 18f, 7.5f) }

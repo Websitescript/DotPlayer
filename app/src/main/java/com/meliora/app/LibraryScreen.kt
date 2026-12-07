@@ -53,6 +53,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.res.painterResource
 
 @Composable
 fun LibraryScreen(
@@ -71,7 +74,7 @@ fun LibraryScreen(
 
     LaunchedEffect(request) {
         val r = request
-        if (r != null) { tab = r.tab; group = r.name; openPl = null; edit = false; onHandled() }
+        if (r != null) { tab = r.tab; group = r.name; openPl = r.plId; edit = false; onHandled() }
     }
 
     val byId = remember(songs) { songs.associateBy { it.id } }

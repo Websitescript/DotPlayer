@@ -53,24 +53,36 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.res.painterResource
 
 fun toast(c: Context, m: String) = android.widget.Toast.makeText(c, m, android.widget.Toast.LENGTH_SHORT).show()
 
 fun fmt(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return "%d:%02d".format(s / 60, s % 60) }
 
 @Composable
+fun Modifier.bounceClick(onClick: () -> Unit): Modifier {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val sc by animateFloatAsState(if (pressed) 0.9f else 1f, spring(dampingRatio = 0.45f, stiffness = 500f), label = "bounce")
+    return this.graphicsLayer { scaleX = sc; scaleY = sc }.clickable(interactionSource = src, indication = null, onClick = onClick)
+}
+
+@Composable
 fun Pill(text: String, selected: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (selected) Lime else Chip, tween(220), label = "pillbg")
+    val fgc by animateColorAsState(if (selected) Color.Black else Fg, tween(220), label = "pillfg")
     Text(
-        text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.Black else Fg,
-        modifier = Modifier.clip(CircleShape).background(if (selected) Lime else Chip)
-            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp)
+        text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = fgc, maxLines = 1,
+        modifier = Modifier.bounceClick(onClick).clip(CircleShape).background(bg).padding(horizontal = 16.dp, vertical = 9.dp)
     )
 }
 
 @Composable
 fun ActionPill(k: Ic, label: String, filled: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.clip(CircleShape).background(if (filled) Lime else Chip).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+        Modifier.bounceClick(onClick).clip(CircleShape).background(if (filled) Lime else Chip).padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Ico(k, 16.dp, if (filled) Color.Black else Fg)
@@ -82,10 +94,9 @@ fun ActionPill(k: Ic, label: String, filled: Boolean, onClick: () -> Unit) {
 @Composable
 fun IconBtn(k: Ic, box: Dp, tint: Color = Fg, fill: Color? = null, border: Boolean = false, icon: Dp = box * 0.45f, onClick: () -> Unit) {
     Box(
-        Modifier.size(box).clip(CircleShape)
+        Modifier.bounceClick(onClick).size(box).clip(CircleShape)
             .then(if (fill != null) Modifier.background(fill) else Modifier)
-            .then(if (border) Modifier.border(1.dp, Faint, CircleShape) else Modifier)
-            .clickable(onClick = onClick),
+            .then(if (border) Modifier.border(1.dp, Faint, CircleShape) else Modifier),
         contentAlignment = Alignment.Center
     ) { Ico(k, icon, tint) }
 }
@@ -302,9 +313,10 @@ fun EditRow(s: Song, i: Int, n: Int, onUp: () -> Unit, onDown: () -> Unit, onRem
 fun Mini(ctl: Ctl, onOpen: () -> Unit) {
     val m = ctl.item ?: return
     val frac = if (ctl.dur > 0) (ctl.pos.toFloat() / ctl.dur).coerceIn(0f, 1f) else 0f
+    val prog by animateFloatAsState(frac, tween(250), label = "miniprog")
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(RoundedCornerShape(26.dp)).background(Color(0xFF1C1F17))
-            .clickable(onClick = onOpen).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)
+        Modifier.bounceClick(onOpen).fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(RoundedCornerShape(26.dp))
+            .background(Color(0xFF1C1F17)).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Art(m.mediaId.toLongOrNull()?.let(::songUri), 46.dp, shape = CircleShape)
@@ -319,25 +331,39 @@ fun Mini(ctl: Ctl, onOpen: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(3.dp).clip(CircleShape).background(Faint)) {
-            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Lime))
+            Box(Modifier.fillMaxWidth(prog).fillMaxHeight().background(Lime))
         }
     }
 }
 
+private val navLabels = listOf("Home", "Library", "Search", "Favorites", "Settings")
+private val navIcons = listOf(Ic.Home, Ic.Library, Ic.Search, Ic.Heart, Ic.Gear)
+
 @Composable
 fun NavBar(sel: Int, onSel: (Int) -> Unit) {
-    val items = listOf(Ic.Home, Ic.Library, Ic.Search, Ic.Heart, Ic.Gear)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp).clip(RoundedCornerShape(40.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF1A1D15), Color(0xFF232B14), Color(0xFF1A1D15))))
-            .padding(6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(36.dp))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF181B13), Color(0xFF222B12), Color(0xFF181B13))))
+            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(36.dp))
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
     ) {
-        items.forEachIndexed { i, ic ->
-            Box(
-                Modifier.size(54.dp).clip(CircleShape).then(if (i == sel) Modifier.background(Lime) else Modifier).clickable { onSel(i) },
-                contentAlignment = Alignment.Center
-            ) { Ico(ic, 25.dp, if (i == sel) Color.Black else Color.White) }
+        navIcons.forEachIndexed { i, ic ->
+            val on = i == sel
+            val bg by animateColorAsState(if (on) Lime else Color.Transparent, tween(260), label = "navbg")
+            val tint by animateColorAsState(if (on) Color.Black else Color(0xCCFFFFFF), tween(260), label = "navtint")
+            Row(
+                Modifier.bounceClick { onSel(i) }.clip(CircleShape).background(bg)
+                    .animateContentSize(spring(dampingRatio = 0.8f, stiffness = 300f))
+                    .padding(horizontal = if (on) 16.dp else 13.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Ico(ic, 24.dp, tint, filled = on)
+                AnimatedVisibility(on, enter = fadeIn(tween(220)) + expandHorizontally(), exit = fadeOut(tween(100)) + shrinkHorizontally()) {
+                    Text(navLabels[i], color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                }
+            }
         }
     }
 }

@@ -53,6 +53,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.res.painterResource
 
 @Composable
 fun PreviewImage() {
@@ -148,7 +151,7 @@ fun SettingsScreen(settings: AppSettings) {
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("Meliora", color = Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Version 1.0 · plays music stored on your phone", color = Dim, fontSize = 12.sp)
+                Text("Version 1.2 · plays music stored on your phone", color = Dim, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(24.dp))

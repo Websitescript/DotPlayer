@@ -53,6 +53,29 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.res.painterResource
+
+@Composable
+fun PlayButton(ctl: Ctl, box: Dp) {
+    val t = rememberInfiniteTransition(label = "pulse")
+    val ring by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "ring")
+    Box(Modifier.size(box + 28.dp), contentAlignment = Alignment.Center) {
+        if (ctl.playing) {
+            Canvas(Modifier.fillMaxSize()) {
+                val r = this.size.minDimension / 2
+                val base = box.toPx() / 2
+                drawCircle(Lime.copy(alpha = (1f - ring) * 0.35f), base + (r - base) * ring)
+            }
+        }
+        Box(Modifier.bounceClick { ctl.toggle() }.size(box).clip(CircleShape).background(Lime), contentAlignment = Alignment.Center) {
+            Crossfade(ctl.playing, animationSpec = tween(180), label = "pp") { p ->
+                Ico(if (p) Ic.Pause else Ic.Play, box * 0.43f, Color.Black)
+            }
+        }
+    }
+}
 
 @Composable
 fun Controls(ctl: Ctl) {
@@ -60,7 +83,7 @@ fun Controls(ctl: Ctl) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Ic.Shuffle, 48.dp, if (ctl.shuffle) Lime else soft, icon = 24.dp) { ctl.toggleShuffle() }
         IconBtn(Ic.Prev, 56.dp, Fg, icon = 28.dp) { ctl.prev() }
-        IconBtn(if (ctl.playing) Ic.Pause else Ic.Play, 78.dp, Color.Black, Lime, icon = 34.dp) { ctl.toggle() }
+        PlayButton(ctl, 72.dp)
         IconBtn(Ic.Next, 56.dp, Fg, icon = 28.dp) { ctl.next() }
         IconBtn(
             if (ctl.repeat == Player.REPEAT_MODE_ONE) Ic.RepeatOne else Ic.Repeat, 48.dp,
@@ -75,6 +98,8 @@ fun Waveform(seed: Long, pos: Long, dur: Long, onSeek: (Long) -> Unit) {
         val r = java.util.Random(seed * 7919L + 13L)
         FloatArray(64) { i -> (0.2f + 0.8f * r.nextFloat()) * (0.55f + 0.45f * abs(sin(i * 0.2f))) }
     }
+    val grow = remember(seed) { Animatable(0f) }
+    LaunchedEffect(seed) { grow.animateTo(1f, tween(650, easing = FastOutSlowInEasing)) }
     var drag by remember { mutableStateOf<Float?>(null) }
     val frac = drag ?: if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
     Canvas(
@@ -92,7 +117,7 @@ fun Waveform(seed: Long, pos: Long, dur: Long, onSeek: (Long) -> Unit) {
         val bw = step * 0.5f
         val played = frac * n
         for (i in 0 until n) {
-            val h = this.size.height * bars[i]
+            val h = this.size.height * bars[i] * grow.value
             drawRoundRect(
                 if (i < played) Lime else Color(0x99FFFFFF),
                 Offset(step * i + (step - bw) / 2, (this.size.height - h) / 2), Size(bw, h), CornerRadius(bw / 2)
@@ -130,7 +155,9 @@ fun SeekBar(pos: Long, dur: Long, onSeek: (Long) -> Unit, modifier: Modifier = M
 @Composable
 fun Disc(uri: Uri?, ctl: Ctl, outer: Dp) {
     Box(Modifier.size(outer), contentAlignment = Alignment.Center) {
-        Art(uri, outer, Modifier.graphicsLayer { rotationZ = ctl.angle }, CircleShape)
+        Crossfade(uri, animationSpec = tween(450), label = "disc") { u ->
+            Art(u, outer, Modifier.graphicsLayer { rotationZ = ctl.angle }, CircleShape)
+        }
         Canvas(Modifier.size(outer)) {
             val r = this.size.minDimension / 2
             for (k in 1..6) drawCircle(Color.White.copy(alpha = 0.06f), r * (0.34f + k * 0.095f), style = Stroke(1.dp.toPx()))
@@ -151,12 +178,25 @@ fun TitleBlock(ctl: Ctl, favs: Favs) {
     val m = ctl.item
     val id = m?.mediaId?.toLongOrNull()
     val fav = id != null && favs.has(id)
+    val pop = remember { Animatable(1f) }
+    LaunchedEffect(fav) {
+        if (fav) { pop.animateTo(1.4f, tween(120)); pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 300f)) }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(m?.mediaMetadata?.title?.toString() ?: "", color = Fg, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(m?.mediaMetadata?.artist?.toString() ?: "", color = Color(0xB3FFFFFF), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        AnimatedContent(
+            targetState = m,
+            modifier = Modifier.weight(1f),
+            transitionSpec = { (slideInVertically(tween(320)) { it / 3 } + fadeIn(tween(320))) togetherWith (slideOutVertically(tween(200)) { -it / 3 } + fadeOut(tween(200))) },
+            label = "title"
+        ) { item ->
+            Column {
+                Text(item?.mediaMetadata?.title?.toString() ?: "", color = Fg, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(item?.mediaMetadata?.artist?.toString() ?: "", color = Color(0xB3FFFFFF), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            }
         }
-        IconBtn(if (fav) Ic.HeartFill else Ic.Heart, 48.dp, if (fav) Heart else Fg, icon = 27.dp) { if (id != null) favs.toggle(id) }
+        Box(Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
+            IconBtn(if (fav) Ic.HeartFill else Ic.Heart, 48.dp, if (fav) Heart else Fg, icon = 27.dp) { if (id != null) favs.toggle(id) }
+        }
     }
 }
 
@@ -174,7 +214,7 @@ fun NpImage(ctl: Ctl, favs: Favs, onClose: () -> Unit, onMenu: () -> Unit) {
     val m = ctl.item
     val id = m?.mediaId?.toLongOrNull()
     Box(Modifier.fillMaxSize()) {
-        ArtBox(id?.let(::songUri), Modifier.fillMaxSize(), px = 900)
+        Crossfade(id, animationSpec = tween(500), label = "art") { cid -> ArtBox(cid?.let(::songUri), Modifier.fillMaxSize(), px = 900) }
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
