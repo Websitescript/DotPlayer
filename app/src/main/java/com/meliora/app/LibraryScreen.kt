@@ -123,22 +123,6 @@ fun LibraryScreen(
                         Spacer(Modifier.weight(1f))
                         if (pls.list.isNotEmpty()) {
                             ActionPill(Ic.Reorder, if (edit) "DONE" else "EDIT", edit) { edit = !edit }
-                        val src = Yt.source(pl.id)
-                        if (src != null) ActionPill(Ic.Next, "REFRESH FROM YOUTUBE", false) {
-                            toast(ctx, "Checking playlist…")
-                            scope.launch {
-                                try {
-                                    val r = Yt.importPlaylist(src)
-                                    Yt.adopt(r.tracks)
-                                    val n = pls.addMissing(pl, r.tracks.map { it.id })
-                                    toast(ctx, if (n == 0) "Already up to date" else "Added $n new songs")
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    toast(ctx, "Couldn't refresh. Is the playlist still public?")
-                                }
-                            }
-                        }
                             Spacer(Modifier.width(8.dp))
                         }
                         ActionPill(Ic.Plus, "NEW", true) { newDialog = true }
@@ -187,6 +171,22 @@ fun LibraryScreen(
                         ActionPill(Ic.Next, "PLAY NEXT", false) { if (list.isNotEmpty()) { ctl.playNext(list); toast(ctx, "Playlist plays next") } }
                         ActionPill(Ic.Queue, "ADD TO QUEUE", false) { if (list.isNotEmpty()) { ctl.addToQueue(list); toast(ctx, "Added to queue") } }
                         ActionPill(Ic.Reorder, if (edit) "DONE" else "EDIT", edit) { edit = !edit }
+                        val src = Yt.source(pl.id)
+                        if (src != null) ActionPill(Ic.Next, "REFRESH FROM YOUTUBE", false) {
+                            toast(ctx, "Checking playlist…")
+                            scope.launch {
+                                try {
+                                    val r = Yt.importPlaylist(src)
+                                    Yt.adopt(r.tracks)
+                                    val n = pls.addMissing(pl, r.tracks.map { it.id })
+                                    toast(ctx, if (n == 0) "Already up to date" else "Added $n new songs")
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    toast(ctx, "Couldn't refresh. Is the playlist still public?")
+                                }
+                            }
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     if (list.isEmpty()) EmptyHint("Nothing here yet.\nTap ADD to pick songs.")
