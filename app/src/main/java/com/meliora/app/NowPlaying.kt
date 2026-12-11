@@ -289,7 +289,7 @@ fun NowPlaying(
             MenuRow(Ic.Timer, if (SleepTimer.active) "SLEEP TIMER (ON)" else "SLEEP TIMER") { menu = false; onSleep() }
             MenuRow(Ic.PlaylistAdd, "ADD TO PLAYLIST") { menu = false; onAdd() }
             MenuRow(Ic.Shuffle, if (ctl.autoRandom) "RANDOM SONGS AFTER END: ON" else "RANDOM SONGS AFTER END: OFF", if (ctl.autoRandom) Lime else Fg) {
-                ctl.setAutoRandom(!ctl.autoRandom); menu = false
+                ctl.changeAutoRandom(!ctl.autoRandom); menu = false
             }
             MenuRow(Ic.Close, "CLOSE SONG", Danger) { menu = false; onClose(); ctl.closeSong() }
         }

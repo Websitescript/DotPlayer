@@ -206,7 +206,7 @@ class Ctl(ctx: Context) : Player.Listener {
         p.addMediaItem(pick.item())
     }
 
-    fun setAutoRandom(on: Boolean) {
+    fun changeAutoRandom(on: Boolean) {
         autoRandom = on
         sp.edit().putBoolean("autoRandom", on).apply()
         if (on) ensureNext()

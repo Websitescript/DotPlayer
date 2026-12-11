@@ -265,7 +265,7 @@ fun SettingsScreen(settings: AppSettings, ctl: Ctl) {
         Spacer(Modifier.height(12.dp))
         ToggleRow(
             "Random songs after the list ends", "When repeat is off, keeps playing random songs until you pause", ctl.autoRandom
-        ) { ctl.setAutoRandom(!ctl.autoRandom) }
+        ) { ctl.changeAutoRandom(!ctl.autoRandom) }
 
         Spacer(Modifier.height(28.dp))
         Text("NOW PLAYING STYLE", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
