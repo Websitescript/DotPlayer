@@ -149,7 +149,7 @@ fun AlbumCard(name: String, first: Song, count: Int, delayMs: Int, onClick: () -
 @Composable
 fun Home(
     songs: List<Song>, ctl: Ctl, pls: Playlists, onOpen: () -> Unit, onOpenLib: (LibReq) -> Unit,
-    onFav: () -> Unit, onSleep: () -> Unit, yt: Boolean = false, onYtArtist: (String) -> Unit = {}, onToggleYt: () -> Unit = {}
+    onFav: () -> Unit, onSleep: () -> Unit, yt: Boolean = false, onYtArtist: (String) -> Unit = {}, onYtLogin: () -> Unit = {}, onToggleYt: () -> Unit = {}
 ) {
     // filter: null = All, (0, name) = artist, (1, name) = genre
     var sel by remember { mutableStateOf<Pair<Int, String>?>(null) }
@@ -159,6 +159,9 @@ fun Home(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val ytVer = if (yt) Yt.version else 0
+    val history by produceState(emptyList<Song>(), yt, YtAccount.cookie) {
+        value = if (yt && YtAccount.signedIn) runCatching { YtAccount.history() }.getOrDefault(emptyList()) else emptyList()
+    }
     val savedArtists = remember(yt, ytVer) { if (yt) Yt.savedArtists() else emptyList() }
     val byId = remember(songs) { songs.associateBy { it.id } }
     val chipArtists = remember(songs, savedArtists) {
@@ -207,6 +210,17 @@ fun Home(
                 item { Pill("All", sel == null) { sel = null } }
                 items(chipArtists) { a -> Pill(a, sel == (0 to a)) { sel = 0 to a } }
                 items(chipGenres) { g -> Pill(g, sel == (1 to g)) { sel = 1 to g } }
+            }
+        }
+        if (yt) {
+            if (!YtAccount.signedIn) item { YtLoginBanner(onYtLogin) }
+            else if (history.isNotEmpty()) {
+                item { SectionHeader("Recently Played") {} }
+                item {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        itemsIndexed(history.take(30)) { i, s -> SongCard(s, (i * 60).coerceAtMost(360)) { ctl.play(history, i); onOpen() } }
+                    }
+                }
             }
         }
         if (songs.isEmpty()) {

@@ -225,7 +225,7 @@ fun ToggleRow(label: String, sub: String, on: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-fun SettingsScreen(settings: AppSettings, ctl: Ctl, onExport: () -> Unit = {}) {
+fun SettingsScreen(settings: AppSettings, ctl: Ctl, onLogin: () -> Unit = {}, onSync: () -> Unit = {}, onExport: () -> Unit = {}) {
     val ctx = LocalContext.current
     val applyColor: (Color) -> Unit = { c0 ->
         // very dark colours would disappear on the dark background, so lift them a little
@@ -268,6 +268,9 @@ fun SettingsScreen(settings: AppSettings, ctl: Ctl, onExport: () -> Unit = {}) {
         ) { ctl.changeAutoRandom(!ctl.autoRandom) }
 
         Spacer(Modifier.height(28.dp))
+        YtAccountSection(onLogin, onSync)
+
+        Spacer(Modifier.height(28.dp))
         Text("BACKUP", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Text("Saves all your playlists (local and YT Music), favorites and saved artists as a JSON file.", color = Dim, fontSize = 12.sp)
@@ -290,7 +293,7 @@ fun SettingsScreen(settings: AppSettings, ctl: Ctl, onExport: () -> Unit = {}) {
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("Meliora", color = Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Version 1.7 · plays music stored on your phone", color = Dim, fontSize = 12.sp)
+                Text("Version 1.8 · plays music stored on your phone", color = Dim, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(24.dp))

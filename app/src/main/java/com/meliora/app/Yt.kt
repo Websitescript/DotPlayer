@@ -155,7 +155,7 @@ object Yt {
     }
 
     @Synchronized
-    private fun register(t: Track) { seen[t.id] = t }
+    fun register(t: Track) { seen[t.id] = t }
 
     private fun trackOf(s: StreamInfoItem): Track? {
         val vid = Uri.parse(s.url).getQueryParameter("v") ?: return null
@@ -291,6 +291,10 @@ object Yt {
         if (tracks.isEmpty()) throw java.io.IOException("Empty playlist")
         Imported(info.name ?: "YouTube playlist", url, tracks)
     }
+
+    /** Latest tracks for a saved source: a synced account playlist ("ytm:") or a public link. */
+    suspend fun refreshTracks(src: String): List<Track> =
+        if (src.startsWith("ytm:")) YtAccount.playlistTracks(src.removePrefix("ytm:")) else importPlaylist(src).tracks
 
     /** Saves tracks into the YT library (call from the main thread). */
     @Synchronized fun adopt(tracks: List<Track>) {

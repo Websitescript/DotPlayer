@@ -65,6 +65,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Yt.init(applicationContext)
+        YtAccount.init(applicationContext)
         val c = Ctl(applicationContext)
         ctl = c
         val pls = Playlists(applicationContext)
@@ -91,6 +92,14 @@ fun App(ctl: Ctl, pls: Playlists, plsYt: Playlists, favs: Favs, settings: AppSet
     var open by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var showSleep by remember { mutableStateOf(false) }
+    var showLogin by remember { mutableStateOf(false) }
+    val startSync: () -> Unit = {
+        Yt.scope.launch {
+            toast(ctx, "Syncing your YouTube Music…")
+            YtAccount.fetchAccount()
+            toast(ctx, YtAccount.sync(plsYt) { toast(ctx, it) })
+        }
+    }
     var addTo by remember { mutableStateOf<Long?>(null) }
     var menuSong by remember { mutableStateOf<Song?>(null) }
     var libReq by remember { mutableStateOf<LibReq?>(null) }
@@ -169,11 +178,11 @@ fun App(ctl: Ctl, pls: Playlists, plsYt: Playlists, favs: Favs, settings: AppSet
                 ) { n ->
                     if (ytArtist != null && yt) YtArtistScreen(ytArtist!!, ctl, { ytArtist = null }, { open = true }, { menuSong = it })
                     else when (n) {
-                        0 -> Home(shown, ctl, curPls, { open = true }, { libReq = it; nav = 1 }, { nav = 3 }, { showSleep = true }, yt, { ytArtist = it }) { settings.chooseYt(!yt); nav = 0; libReq = null; ytArtist = null }
+                        0 -> Home(shown, ctl, curPls, { open = true }, { libReq = it; nav = 1 }, { nav = 3 }, { showSleep = true }, yt, { ytArtist = it }, { showLogin = true }) { settings.chooseYt(!yt); nav = 0; libReq = null; ytArtist = null }
                         1 -> LibraryScreen(shown, ctl, curPls, libReq, { libReq = null }, blocked, { open = true }, { menuSong = it }, yt, { ytArtist = it })
                         2 -> if (yt) YtSearchScreen(ctl, { open = true }, { menuSong = it }, { ytArtist = it }) else SearchScreen(songs, ctl, { open = true }, { menuSong = it }, { libReq = it; nav = 1 })
                         3 -> FavoritesScreen(shown, ctl, favs, { open = true }, { menuSong = it })
-                        else -> SettingsScreen(settings, ctl) { exporter.launch("meliora_playlists.json") }
+                        else -> SettingsScreen(settings, ctl, { showLogin = true }, startSync) { exporter.launch("meliora_playlists.json") }
                     }
                 }
                 AnimatedVisibility(
@@ -199,6 +208,10 @@ fun App(ctl: Ctl, pls: Playlists, plsYt: Playlists, favs: Favs, settings: AppSet
             AddToDialog(id, Yt.track(id)?.title ?: songs.firstOrNull { it.id == id }?.title ?: ctl.item?.mediaMetadata?.title?.toString() ?: "", if (id < 0) plsYt else pls) { addTo = null }
         }
         if (showSleep) SleepSheet { showSleep = false }
+        if (showLogin) {
+            BackHandler { showLogin = false }
+            YtLoginScreen({ showLogin = false }) { showLogin = false; startSync() }
+        }
         // registered last so they win over the screens' own back handlers
         BackHandler(open) { open = false }
         BackHandler(showQueue) { showQueue = false }

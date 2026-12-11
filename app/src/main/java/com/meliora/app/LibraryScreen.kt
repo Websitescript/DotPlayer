@@ -180,9 +180,9 @@ fun LibraryScreen(
                             toast(ctx, "Checking playlist…")
                             scope.launch {
                                 try {
-                                    val r = Yt.importPlaylist(src)
-                                    Yt.adopt(r.tracks)
-                                    val n = pls.addMissing(pl, r.tracks.map { it.id })
+                                    val tr = Yt.refreshTracks(src)
+                                    Yt.adopt(tr)
+                                    val n = pls.addMissing(pl, tr.map { it.id })
                                     toast(ctx, if (n == 0) "Already up to date" else "Added $n new songs")
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
