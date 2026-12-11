@@ -155,6 +155,7 @@ fun Home(
     var sel by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var newDlg by remember { mutableStateOf(false) }
     var impDlg by remember { mutableStateOf(false) }
+    var artDlg by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val ytVer = if (yt) Yt.version else 0
@@ -237,10 +238,17 @@ fun Home(
             val favArtists: List<Pair<String, Uri?>> =
                 if (yt) savedArtists.map { (n, id) -> n to songUri(id) } else artists.map { (n, s) -> n to s.uri }
             item { SectionHeader("Favorite Artists") { if (!yt) onOpenLib(LibReq(2, null)) } }
-            if (favArtists.isEmpty()) {
-                item { Text("Save an artist from a song's ⋮ menu and they show up here.", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp)) }
-            } else item {
+            if (yt && favArtists.isEmpty()) {
+                item { Text("Add an artist with a link, or save one from a song's ⋮ menu.", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
+            }
+            item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (yt) item {
+                        Column(Modifier.appear().bounceClick { artDlg = true }.width(84.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(78.dp).clip(CircleShape).background(Chip).border(1.dp, Faint, CircleShape), contentAlignment = Alignment.Center) { Ico(Ic.Plus, 28.dp, Lime) }
+                            Text("Add link", color = Fg, fontSize = 13.sp, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
                     itemsIndexed(favArtists) { i, (name, u) ->
                         Column(
                             Modifier.appear((i * 50).coerceAtMost(300)).bounceClick { if (yt) onYtArtist(name) else onOpenLib(LibReq(2, name)) }.width(84.dp),
@@ -264,26 +272,8 @@ fun Home(
             }
         }
     }
-    if (impDlg) {
-        NameDialog("IMPORT YOUTUBE PLAYLIST", "", { link ->
-            impDlg = false
-            toast(ctx, "Importing playlist…")
-            scope.launch {
-                try {
-                    val r = Yt.importPlaylist(link)
-                    Yt.adopt(r.tracks)
-                    val p = pls.createWith(r.name, r.tracks.map { it.id })
-                    Yt.setSource(p.id, r.url)
-                    toast(ctx, "Saved ${r.tracks.size} songs")
-                    onOpenLib(LibReq(3, null, p.id))
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    toast(ctx, "Couldn't import. Use a public or unlisted playlist link.")
-                }
-            }
-        }, { impDlg = false }, "paste playlist link")
-    }
+    if (impDlg) ImportPlaylistDialog(pls, { onOpenLib(LibReq(3, null, it.id)) }, { impDlg = false })
+    if (artDlg) AddArtistDialog({}, { artDlg = false })
     if (newDlg) {
         NameDialog("NEW PLAYLIST", "", { val p = pls.create(it); newDlg = false; onOpenLib(LibReq(3, null, p.id)) }, { newDlg = false })
     }

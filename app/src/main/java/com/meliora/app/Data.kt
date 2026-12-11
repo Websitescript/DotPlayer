@@ -146,11 +146,11 @@ class AppSettings(ctx: Context) {
     private val sp = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var npStyle by mutableStateOf(sp.getString("np", "image") ?: "image")
     var iconFollows by mutableStateOf(sp.getBoolean("iconFollows", true))
-    var ytMode by mutableStateOf(sp.getBoolean("ytMode", false))
+    var ytMode by mutableStateOf(false) // the app always opens on the local songs
 
     init { ThemeState.accent = Color(sp.getInt("accent", DEFAULT_ACCENT)); ThemeState.yt = ytMode }
 
-    fun chooseYt(on: Boolean) { ytMode = on; ThemeState.yt = on; sp.edit().putBoolean("ytMode", on).apply() }
+    fun chooseYt(on: Boolean) { ytMode = on; ThemeState.yt = on }
 
     fun chooseStyle(s: String) { npStyle = s; sp.edit().putString("np", s).apply() }
     fun chooseAccent(c: Color) { ThemeState.accent = c; sp.edit().putInt("accent", c.toArgb()).apply() }

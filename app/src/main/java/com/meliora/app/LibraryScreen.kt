@@ -60,7 +60,8 @@ import androidx.compose.ui.res.painterResource
 @Composable
 fun LibraryScreen(
     songs: List<Song>, ctl: Ctl, pls: Playlists, request: LibReq?, onHandled: () -> Unit,
-    blocked: Boolean, onOpen: () -> Unit, onMore: (Song) -> Unit
+    blocked: Boolean, onOpen: () -> Unit, onMore: (Song) -> Unit,
+    yt: Boolean = false, onYtArtist: (String) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -70,6 +71,8 @@ fun LibraryScreen(
     var picker by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf(false) }
     var newDialog by remember { mutableStateOf(false) }
+    var impDlg by remember { mutableStateOf(false) }
+    var artDlg by remember { mutableStateOf(false) }
     var renameDialog by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
 
@@ -125,6 +128,7 @@ fun LibraryScreen(
                             ActionPill(Ic.Reorder, if (edit) "DONE" else "EDIT", edit) { edit = !edit }
                             Spacer(Modifier.width(8.dp))
                         }
+                        if (yt) { ActionPill(Ic.Queue, "LINK", false) { impDlg = true }; Spacer(Modifier.width(8.dp)) }
                         ActionPill(Ic.Plus, "NEW", true) { newDialog = true }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -198,6 +202,27 @@ fun LibraryScreen(
                     }
                 }
 
+                yt && tab == 2 -> {
+                    val saved = remember(Yt.version) { Yt.savedArtists() }
+                    Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${saved.size} SAVED ARTISTS", color = Dim, fontSize = 11.sp)
+                        Spacer(Modifier.weight(1f))
+                        ActionPill(Ic.Plus, "ADD LINK", true) { artDlg = true }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    if (saved.isEmpty()) EmptyHint("No saved artists yet.\nTap ADD LINK, or save one from a song's menu.")
+                    else LazyColumn(Modifier.weight(1f)) {
+                        items(saved.size) { i ->
+                            val (name, sid) = saved[i]
+                            Row(Modifier.fillMaxWidth().clickable { onYtArtist(name) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Art(songUri(sid), 54.dp, shape = CircleShape)
+                                Spacer(Modifier.width(14.dp))
+                                Text(name, color = Fg, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
                 group == null -> {
                     LazyColumn(Modifier.weight(1f)) {
                         items(groups.size) { gi ->
@@ -238,6 +263,8 @@ fun LibraryScreen(
         }
         if (picker && pl != null) SongPicker(pl, songs, pls) { picker = false }
     }
+    if (impDlg) ImportPlaylistDialog(pls, { openPl = it.id; tab = 3 }, { impDlg = false })
+    if (artDlg) AddArtistDialog({}, { artDlg = false })
     if (newDialog) NameDialog("NEW PLAYLIST", "", { pls.create(it); newDialog = false }, { newDialog = false })
     if (renameDialog && pl != null) NameDialog("RENAME PLAYLIST", pl.name, { pls.rename(pl, it); renameDialog = false }, { renameDialog = false })
 }

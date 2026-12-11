@@ -19,7 +19,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -36,6 +39,7 @@ import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.channel.ChannelInfo
 import org.schabi.newpipe.extractor.channel.ChannelInfoItem
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
@@ -77,6 +81,8 @@ object Yt {
     private val urls = HashMap<String, Pair<String, Long>>()
     private val thumbs = object : android.util.LruCache<Long, ImageBitmap>(80) {}
     var version by mutableIntStateOf(0)
+    /** App-wide scope so imports keep running even if the screen that started them goes away. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     @Synchronized
     fun init(ctx: Context) {
@@ -110,6 +116,10 @@ object Yt {
     fun track(id: Long): Track? = kept[id] ?: seen[id]
 
     fun song(t: Track) = Song(t.id, t.title, t.artist, "YouTube Music", t.durMs, 0L)
+
+    /** The YT library = only songs the person saved (favourites + songs inside YT playlists). */
+    @Synchronized
+    fun libSongs(ids: List<Long>): List<Song> = ids.filter { it < 0 }.distinct().mapNotNull { id -> (kept[id] ?: seen[id])?.let(::song) }
 
     @Synchronized
     fun keptSongs(): List<Song> = kept.values.toList().asReversed().map(::song)
@@ -171,19 +181,59 @@ object Yt {
         }.getOrDefault(emptyList())
     }
 
-    /** Songs of an artist: a few pages of YT Music song results for the name, filtered to that artist. */
-    suspend fun artistSongs(name: String): List<Song> = withContext(Dispatchers.IO) {
-        val ex = ServiceList.YouTube.getSearchExtractor(name, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), "")
-        ex.fetchPage()
-        var page = ex.initialPage
-        val all = ArrayList<Song>(songsOf(page.items))
-        var n = 1
-        while (n < 4 && page.hasNextPage()) {
-            page = ex.getPage(page.nextPage)
-            all.addAll(songsOf(page.items)); n++
+    private fun norm(s: String) = s.lowercase().removeSuffix(" - topic").filter { it.isLetterOrDigit() }
+
+    /**
+     * Songs of an artist: pages through YT Music song results for the name (two queries, up to 10 pages each)
+     * and keeps only songs where this exact artist is credited. [onUpdate] gets the growing list after every page.
+     */
+    suspend fun artistSongs(name: String, onUpdate: (List<Song>) -> Unit): List<Song> = withContext(Dispatchers.IO) {
+        val out = LinkedHashMap<Long, Song>()
+        val target = norm(name)
+        var lastErr: Exception? = null
+        for (q in listOf(name, "$name songs")) {
+            try {
+                val ex = ServiceList.YouTube.getSearchExtractor(q, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), "")
+                ex.fetchPage()
+                var page = ex.initialPage
+                var n = 0
+                while (true) {
+                    songsOf(page.items).filter { s -> splitArtists(s.artist).any { norm(it) == target } }
+                        .forEach { out.putIfAbsent(it.id, it) }
+                    val snap = out.values.toList()
+                    withContext(Dispatchers.Main) { onUpdate(snap) }
+                    n++
+                    if (n >= 10 || !page.hasNextPage()) break
+                    page = ex.getPage(page.nextPage)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastErr = e
+            }
         }
-        val mine = all.filter { s -> splitArtists(s.artist).any { it.equals(name, true) } || s.artist.contains(name, true) }
-        (if (mine.size >= 3) mine else all).distinctBy { it.id }
+        if (out.isEmpty() && lastErr != null) throw lastErr
+        out.values.toList()
+    }
+
+    /** Reads an artist / channel link (music.youtube.com or youtube.com) and returns its name and avatar. */
+    suspend fun artistFromLink(input: String): Pair<String, String> = withContext(Dispatchers.IO) {
+        var u = input.trim().replace("music.youtube.com", "www.youtube.com")
+        if (!u.startsWith("http")) u = "https://www.youtube.com/" + (if (u.startsWith("@") || u.startsWith("channel/")) u else "channel/$u")
+        val info = ChannelInfo.getInfo(u)
+        val name = (info.name ?: "").removeSuffix(" - Topic").trim()
+        if (name.isBlank()) throw java.io.IOException("No artist name")
+        name to (info.avatars.maxByOrNull { it.width }?.url ?: "")
+    }
+
+    /** Saves an artist found from a link (no song needed - the avatar is kept as a hidden image-only entry). */
+    fun saveArtistLink(name: String, avatar: String) {
+        val id = idOf("artist:$name")
+        synchronized(this) {
+            kept[id] = Track(id, "", name, name, 0L, avatar)
+            artists[name] = id
+        }
+        save(); saveArtists(); version++
     }
 
     fun splitArtists(s: String): List<String> =
@@ -332,7 +382,7 @@ fun YtArtistScreen(name: String, ctl: Ctl, onBack: () -> Unit, onOpen: () -> Uni
     LaunchedEffect(name) {
         busy = true; failed = false
         try {
-            list = Yt.artistSongs(name)
+            list = Yt.artistSongs(name) { list = it }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -357,8 +407,8 @@ fun YtArtistScreen(name: String, ctl: Ctl, onBack: () -> Unit, onOpen: () -> Uni
         }
         Spacer(Modifier.height(12.dp))
         when {
-            busy -> EmptyHint("Loading songs…")
-            failed -> EmptyHint("Couldn't load songs. Check your internet and try again.")
+            list.isEmpty() && busy -> EmptyHint("Loading songs…")
+            failed && list.isEmpty() -> EmptyHint("Couldn't load songs. Check your internet and try again.")
             list.isEmpty() -> EmptyHint("No songs found for this artist.")
             else -> {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -371,4 +421,73 @@ fun YtArtistScreen(name: String, ctl: Ctl, onBack: () -> Unit, onOpen: () -> Uni
             }
         }
     }
+}
+
+@Composable
+fun ImportPlaylistDialog(pls: Playlists, onDone: (Playlist) -> Unit, onDismiss: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    NameDialog("IMPORT YOUTUBE PLAYLIST", "", { link ->
+        onDismiss()
+        toast(ctx, "Importing playlist…")
+        Yt.scope.launch {
+            try {
+                val r = Yt.importPlaylist(link)
+                Yt.adopt(r.tracks)
+                val p = pls.createWith(r.name, r.tracks.map { it.id })
+                Yt.setSource(p.id, r.url)
+                toast(ctx, "Saved ${r.tracks.size} songs")
+                onDone(p)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(ctx, "Couldn't import. Use a public or unlisted playlist link.")
+            }
+        }
+    }, onDismiss, "paste playlist link")
+}
+
+@Composable
+fun AddArtistDialog(onDone: (String) -> Unit, onDismiss: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    NameDialog("ADD ARTIST FROM LINK", "", { link ->
+        onDismiss()
+        toast(ctx, "Adding artist…")
+        Yt.scope.launch {
+            try {
+                val (name, avatar) = Yt.artistFromLink(link)
+                Yt.saveArtistLink(name, avatar)
+                toast(ctx, "Saved $name")
+                onDone(name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(ctx, "Couldn't read that artist link.")
+            }
+        }
+    }, onDismiss, "paste artist link")
+}
+
+/** JSON backup of every playlist (local + YT), favourites and saved artists. */
+fun buildExport(local: List<Song>, pls: Playlists, plsYt: Playlists, favs: Favs): String {
+    val byId = local.associateBy { it.id }
+    fun songJson(id: Long): JSONObject? =
+        if (id < 0) Yt.track(id)?.takeIf { it.vid.isNotBlank() }?.let { t ->
+            JSONObject().put("source", "youtube_music").put("title", t.title).put("artist", t.artist)
+                .put("durationSec", t.durMs / 1000).put("videoId", t.vid).put("url", "https://music.youtube.com/watch?v=${t.vid}")
+        } else byId[id]?.let { s ->
+            JSONObject().put("source", "local").put("title", s.title).put("artist", s.artist).put("album", s.album)
+                .put("durationSec", s.durationMs / 1000)
+        }
+    fun plJson(p: Playlist, type: String): JSONObject {
+        val a = JSONArray(); p.songs.forEach { id -> songJson(id)?.let { a.put(it) } }
+        return JSONObject().put("name", p.name).put("type", type).put("songs", a)
+    }
+    val playlists = JSONArray()
+    pls.list.forEach { playlists.put(plJson(it, "local")) }
+    plsYt.list.forEach { p -> playlists.put(plJson(p, "youtube_music").also { j -> Yt.source(p.id)?.let { j.put("sourceLink", it) } }) }
+    val favorites = JSONArray(); favs.ids.forEach { id -> songJson(id)?.let { favorites.put(it) } }
+    val artists = JSONArray(); Yt.savedArtists().forEach { (n, _) -> artists.put(JSONObject().put("name", n)) }
+    return JSONObject().put("app", "Meliora").put("version", 1)
+        .put("exportedAt", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", java.util.Locale.US).format(java.util.Date()))
+        .put("playlists", playlists).put("favorites", favorites).put("savedArtists", artists).toString(2)
 }

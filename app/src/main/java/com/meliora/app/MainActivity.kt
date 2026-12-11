@@ -102,7 +102,19 @@ fun App(ctl: Ctl, pls: Playlists, plsYt: Playlists, favs: Favs, settings: AppSet
     var ytArtist by remember { mutableStateOf<String?>(null) }
     BackHandler(ytArtist != null) { ytArtist = null }
     val curPls = if (yt) plsYt else pls
-    val shown = if (yt) remember(Yt.version) { Yt.keptSongs() } else songs
+    val favIds = favs.ids.toList()
+    val plIds = plsYt.list.flatMap { it.songs.toList() }
+    val shown = if (yt) remember(Yt.version, favIds, plIds) { Yt.libSongs(favIds + plIds) } else songs
+    val exporter = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(buildExport(songs, pls, plsYt, favs).toByteArray()) } != null
+            }.getOrDefault(false)
+            toast(ctx, if (ok) "Playlists exported" else "Export failed")
+        }
+    }
 
     LaunchedEffect(splash) {
         if (!splash && (!granted || Build.VERSION.SDK_INT >= 33)) {
@@ -158,10 +170,10 @@ fun App(ctl: Ctl, pls: Playlists, plsYt: Playlists, favs: Favs, settings: AppSet
                     if (ytArtist != null && yt) YtArtistScreen(ytArtist!!, ctl, { ytArtist = null }, { open = true }, { menuSong = it })
                     else when (n) {
                         0 -> Home(shown, ctl, curPls, { open = true }, { libReq = it; nav = 1 }, { nav = 3 }, { showSleep = true }, yt, { ytArtist = it }) { settings.chooseYt(!yt); nav = 0; libReq = null; ytArtist = null }
-                        1 -> LibraryScreen(shown, ctl, curPls, libReq, { libReq = null }, blocked, { open = true }, { menuSong = it })
+                        1 -> LibraryScreen(shown, ctl, curPls, libReq, { libReq = null }, blocked, { open = true }, { menuSong = it }, yt, { ytArtist = it })
                         2 -> if (yt) YtSearchScreen(ctl, { open = true }, { menuSong = it }, { ytArtist = it }) else SearchScreen(songs, ctl, { open = true }, { menuSong = it }, { libReq = it; nav = 1 })
                         3 -> FavoritesScreen(shown, ctl, favs, { open = true }, { menuSong = it })
-                        else -> SettingsScreen(settings, ctl)
+                        else -> SettingsScreen(settings, ctl) { exporter.launch("meliora_playlists.json") }
                     }
                 }
                 AnimatedVisibility(
