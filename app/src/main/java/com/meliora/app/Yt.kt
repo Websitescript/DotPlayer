@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,6 +35,9 @@ import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -68,6 +72,8 @@ object Yt {
     private lateinit var sp: SharedPreferences
     private val seen = LinkedHashMap<Long, Track>()
     private val kept = LinkedHashMap<Long, Track>()
+    private val artists = LinkedHashMap<String, Long>() // saved artist name -> a song id (for the avatar)
+    private val sources = HashMap<Long, String>()       // playlist id -> YouTube link it was imported from
     private val urls = HashMap<String, Pair<String, Long>>()
     private val thumbs = object : android.util.LruCache<Long, ImageBitmap>(80) {}
     var version by mutableIntStateOf(0)
@@ -84,6 +90,12 @@ object Yt {
                 kept[t.id] = t
             }
         }
+        runCatching {
+            val a = JSONArray(sp.getString("artists", "[]"))
+            for (i in 0 until a.length()) { val o = a.getJSONObject(i); artists[o.getString("n")] = o.getLong("s") }
+            val o = JSONObject(sp.getString("sources", "{}"))
+            o.keys().forEach { k -> sources[k.toLong()] = o.getString(k) }
+        }
         NewPipe.init(OkDownloader(), Localization("en", "IN"), ContentCountry("IN"))
     }
 
@@ -94,10 +106,12 @@ object Yt {
         return x or Long.MIN_VALUE // always negative, so it never clashes with MediaStore ids
     }
 
+    @Synchronized
     fun track(id: Long): Track? = kept[id] ?: seen[id]
 
     fun song(t: Track) = Song(t.id, t.title, t.artist, "YouTube Music", t.durMs, 0L)
 
+    @Synchronized
     fun keptSongs(): List<Song> = kept.values.toList().asReversed().map(::song)
 
     private fun save() {
@@ -109,6 +123,7 @@ object Yt {
     }
 
     /** Remembers a track for good (played, queued, favourited or put in a playlist). */
+    @Synchronized
     fun keep(id: Long) {
         if (id >= 0 || kept.containsKey(id)) return
         val t = seen[id] ?: return
@@ -129,20 +144,109 @@ object Yt {
         }.getOrNull()?.also { thumbs.put(id, it) }
     }
 
+    @Synchronized
+    private fun register(t: Track) { seen[t.id] = t }
+
+    private fun trackOf(s: StreamInfoItem): Track? {
+        val vid = Uri.parse(s.url).getQueryParameter("v") ?: return null
+        val th = s.thumbnails.maxByOrNull { img -> img.width }?.url ?: s.thumbnails.firstOrNull()?.url ?: ""
+        return Track(idOf(vid), vid, s.name ?: "Untitled", s.uploaderName ?: "Unknown artist", s.duration.coerceAtLeast(0) * 1000, th)
+    }
+
+    private fun songsOf(items: List<InfoItem>): List<Song> =
+        items.mapNotNull { (it as? StreamInfoItem)?.let(::trackOf) }.map { register(it); song(it) }
+
     suspend fun search(q: String): List<Song> = withContext(Dispatchers.IO) {
         val ex = ServiceList.YouTube.getSearchExtractor(q, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), "")
         ex.fetchPage()
-        val out = ArrayList<Song>()
-        for (it in ex.initialPage.items) {
-            val s = it as? StreamInfoItem ?: continue
-            val vid = Uri.parse(s.url).getQueryParameter("v") ?: continue
-            val th = s.thumbnails.maxByOrNull { img -> img.width }?.url ?: s.thumbnails.firstOrNull()?.url ?: ""
-            val t = Track(idOf(vid), vid, s.name ?: "Untitled", s.uploaderName ?: "Unknown artist", s.duration.coerceAtLeast(0) * 1000, th)
-            seen[t.id] = t
-            out.add(song(t))
+        songsOf(ex.initialPage.items)
+    }
+
+    /** Artist names matching a search (best effort - empty if YouTube won't return any). */
+    suspend fun searchArtists(q: String): List<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val ex = ServiceList.YouTube.getSearchExtractor(q, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_ARTISTS), "")
+            ex.fetchPage()
+            ex.initialPage.items.filterIsInstance<ChannelInfoItem>().map { it.name }.filter { !it.isNullOrBlank() }.take(4)
+        }.getOrDefault(emptyList())
+    }
+
+    /** Songs of an artist: a few pages of YT Music song results for the name, filtered to that artist. */
+    suspend fun artistSongs(name: String): List<Song> = withContext(Dispatchers.IO) {
+        val ex = ServiceList.YouTube.getSearchExtractor(name, listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS), "")
+        ex.fetchPage()
+        var page = ex.initialPage
+        val all = ArrayList<Song>(songsOf(page.items))
+        var n = 1
+        while (n < 4 && page.hasNextPage()) {
+            page = ex.getPage(page.nextPage)
+            all.addAll(songsOf(page.items)); n++
         }
-        if (seen.size > 600) seen.keys.take(150).filter { !kept.containsKey(it) }.forEach { seen.remove(it) }
-        out
+        val mine = all.filter { s -> splitArtists(s.artist).any { it.equals(name, true) } || s.artist.contains(name, true) }
+        (if (mine.size >= 3) mine else all).distinctBy { it.id }
+    }
+
+    fun splitArtists(s: String): List<String> =
+        s.split(Regex(",\\s*|\\s+&\\s+|\\s+x\\s+")).map { it.trim() }.filter { it.isNotBlank() && it != "Unknown artist" }
+
+    // ---- saved artists
+    @Synchronized fun savedArtists(): List<Pair<String, Long>> = artists.entries.map { it.key to it.value }
+    @Synchronized fun isArtistSaved(name: String) = artists.containsKey(name)
+
+    fun saveArtist(name: String, songId: Long) {
+        keep(songId)
+        synchronized(this) { artists[name] = songId }
+        saveArtists(); version++
+    }
+
+    fun removeArtist(name: String) {
+        synchronized(this) { artists.remove(name) }
+        saveArtists(); version++
+    }
+
+    @Synchronized private fun saveArtists() {
+        val a = JSONArray()
+        artists.forEach { (n, s) -> a.put(JSONObject().put("n", n).put("s", s)) }
+        sp.edit().putString("artists", a.toString()).apply()
+    }
+
+    // ---- imported playlists
+    class Imported(val name: String, val url: String, val tracks: List<Track>)
+
+    @Synchronized fun source(plId: Long): String? = sources[plId]
+
+    @Synchronized fun setSource(plId: Long, url: String?) {
+        if (url == null) sources.remove(plId) else sources[plId] = url
+        val o = JSONObject(); sources.forEach { (k, v) -> o.put(k.toString(), v) }
+        sp.edit().putString("sources", o.toString()).apply()
+    }
+
+    /** Reads a public / unlisted YouTube (or YouTube Music) playlist from its link. */
+    suspend fun importPlaylist(input: String): Imported = withContext(Dispatchers.IO) {
+        val text = input.trim()
+        val id = runCatching { Uri.parse(text).getQueryParameter("list") }.getOrNull()
+            ?: text.takeIf { Regex("^[A-Za-z0-9_-]{10,}$").matches(it) }
+            ?: throw java.io.IOException("Not a playlist link")
+        val url = "https://www.youtube.com/playlist?list=$id"
+        val info = PlaylistInfo.getInfo(url)
+        val items = ArrayList<StreamInfoItem>(info.relatedItems)
+        var next = info.nextPage
+        var guard = 0
+        while (next != null && items.size < 1500 && guard++ < 30) {
+            val pg = PlaylistInfo.getMoreItems(ServiceList.YouTube, url, next)
+            items.addAll(pg.items)
+            next = if (pg.hasNextPage()) pg.nextPage else null
+        }
+        val tracks = items.mapNotNull { trackOf(it) }.distinctBy { it.id }
+        if (tracks.isEmpty()) throw java.io.IOException("Empty playlist")
+        Imported(info.name ?: "YouTube playlist", url, tracks)
+    }
+
+    /** Saves tracks into the YT library (call from the main thread). */
+    @Synchronized fun adopt(tracks: List<Track>) {
+        tracks.forEach { t -> if (!kept.containsKey(t.id)) kept[t.id] = t }
+        while (kept.size > 5000) kept.remove(kept.keys.first())
+        save(); version++
     }
 
     /** Blocking: called from ExoPlayer's loading thread. */
@@ -173,17 +277,21 @@ fun YtToggle(yt: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun YtSearchScreen(ctl: Ctl, onOpen: () -> Unit, onMore: (Song) -> Unit) {
+fun YtSearchScreen(ctl: Ctl, onOpen: () -> Unit, onMore: (Song) -> Unit, onArtist: (String) -> Unit = {}) {
     var q by remember { mutableStateOf("") }
     var res by remember { mutableStateOf<List<Song>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
+    var artistHits by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(q) {
-        if (q.isBlank()) { res = emptyList(); err = null; busy = false; return@LaunchedEffect }
+        if (q.isBlank()) { res = emptyList(); artistHits = emptyList(); err = null; busy = false; return@LaunchedEffect }
         delay(600)
         busy = true; err = null
         try {
             res = Yt.search(q.trim())
+            val fromSongs = res.flatMap { Yt.splitArtists(it.artist) }.groupingBy { it }.eachCount().entries
+                .sortedByDescending { it.value }.map { it.key }.take(3)
+            artistHits = (Yt.searchArtists(q.trim()) + fromSongs).distinct().take(4)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -203,9 +311,63 @@ fun YtSearchScreen(ctl: Ctl, onOpen: () -> Unit, onMore: (Song) -> Unit) {
             err != null -> EmptyHint(err!!)
             res.isEmpty() -> EmptyHint("Nothing found for \"$q\".")
             else -> LazyColumn(Modifier.weight(1f)) {
+                items(artistHits, key = { "a:$it" }) { a ->
+                    Text("ARTIST · $a", color = Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier.fillMaxWidth().clickable { onArtist(a) }.padding(horizontal = 20.dp, vertical = 12.dp))
+                }
                 items(res, key = { it.id }) { s ->
                     SongRow(s, s.id.toString() == cur, ctl.playing, { ctl.play(res, res.indexOf(s)); onOpen() }, { onMore(s) })
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun YtArtistScreen(name: String, ctl: Ctl, onBack: () -> Unit, onOpen: () -> Unit, onMore: (Song) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var list by remember(name) { mutableStateOf<List<Song>>(emptyList()) }
+    var busy by remember(name) { mutableStateOf(true) }
+    var failed by remember(name) { mutableStateOf(false) }
+    LaunchedEffect(name) {
+        busy = true; failed = false
+        try {
+            list = Yt.artistSongs(name)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = true
+        } finally {
+            busy = false
+        }
+    }
+    val saved = remember(Yt.version, name) { Yt.isArtistSaved(name) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(start = 14.dp, end = 20.dp, top = 14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            IconBtn(Ic.Back, 44.dp, border = true, onClick = onBack)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, color = Fg, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(if (busy) "Loading songs…" else "${list.size} songs", color = Dim, fontSize = 12.sp)
+            }
+            Pill(if (saved) "SAVED" else "SAVE ARTIST", saved) {
+                if (saved) { Yt.removeArtist(name); toast(ctx, "Artist removed") }
+                else list.firstOrNull()?.let { Yt.saveArtist(name, it.id); toast(ctx, "Artist saved") }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        when {
+            busy -> EmptyHint("Loading songs…")
+            failed -> EmptyHint("Couldn't load songs. Check your internet and try again.")
+            list.isEmpty() -> EmptyHint("No songs found for this artist.")
+            else -> {
+                Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionPill(Ic.Play, "PLAY ALL", true) { ctl.play(list, 0, false); onOpen() }
+                    ActionPill(Ic.Shuffle, "SHUFFLE", false) { ctl.play(list, list.indices.random(), true); onOpen() }
+                    ActionPill(Ic.Queue, "ADD TO QUEUE", false) { ctl.addToQueue(list); toast(ctx, "Added to queue") }
+                }
+                Spacer(Modifier.height(6.dp))
+                SongList(list, ctl, onOpen, onMore, Modifier.weight(1f))
             }
         }
     }

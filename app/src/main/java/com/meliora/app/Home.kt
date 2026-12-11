@@ -120,6 +120,18 @@ fun NewPlaylistCard(onClick: () -> Unit) {
 }
 
 @Composable
+fun ImportPlaylistCard(onClick: () -> Unit) {
+    Column(
+        Modifier.appear().bounceClick(onClick).width(150.dp).height(150.dp).clip(RoundedCornerShape(24.dp))
+            .background(Chip).border(1.dp, Faint, RoundedCornerShape(24.dp)),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
+    ) {
+        Box(Modifier.size(46.dp).clip(CircleShape).background(Lime), contentAlignment = Alignment.Center) { Ico(Ic.Queue, 24.dp, OnLime) }
+        Text("Import from link", color = Fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+    }
+}
+
+@Composable
 fun AlbumCard(name: String, first: Song, count: Int, delayMs: Int, onClick: () -> Unit) {
     Box(Modifier.appear(delayMs).bounceClick(onClick).width(264.dp).height(158.dp).clip(RoundedCornerShape(26.dp))) {
         ArtBox(first.uri, Modifier.fillMaxSize(), px = 520)
@@ -137,18 +149,23 @@ fun AlbumCard(name: String, first: Song, count: Int, delayMs: Int, onClick: () -
 @Composable
 fun Home(
     songs: List<Song>, ctl: Ctl, pls: Playlists, onOpen: () -> Unit, onOpenLib: (LibReq) -> Unit,
-    onFav: () -> Unit, onSleep: () -> Unit, yt: Boolean = false, onToggleYt: () -> Unit = {}
+    onFav: () -> Unit, onSleep: () -> Unit, yt: Boolean = false, onYtArtist: (String) -> Unit = {}, onToggleYt: () -> Unit = {}
 ) {
     // filter: null = All, (0, name) = artist, (1, name) = genre
     var sel by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var newDlg by remember { mutableStateOf(false) }
+    var impDlg by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ytVer = if (yt) Yt.version else 0
+    val savedArtists = remember(yt, ytVer) { if (yt) Yt.savedArtists() else emptyList() }
     val byId = remember(songs) { songs.associateBy { it.id } }
-    val chipArtists = remember(songs) {
-        songs.groupBy { it.artist }.entries.filter { it.key != "Unknown artist" }
+    val chipArtists = remember(songs, savedArtists) {
+        if (yt) savedArtists.map { it.first } else songs.groupBy { it.artist }.entries.filter { it.key != "Unknown artist" }
             .sortedByDescending { it.value.size }.take(8).map { it.key }
     }
-    val chipGenres = remember(songs) {
-        songs.map { it.genre }.filter { it.isNotBlank() && !it.startsWith("<") }
+    val chipGenres = remember(songs, yt) {
+        if (yt) emptyList() else songs.map { it.genre }.filter { it.isNotBlank() && !it.startsWith("<") }
             .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(5).map { it.key }
     }
     val pool = remember(songs, sel) {
@@ -206,6 +223,7 @@ fun Home(
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 item { NewPlaylistCard { newDlg = true } }
+                if (yt) item { ImportPlaylistCard { impDlg = true } }
                 itemsIndexed(pls.list, key = { _, p -> p.id }) { i, p ->
                     PlaylistCard(
                         p, p.songs.firstNotNullOfOrNull { byId[it] }, ((i + 1) * 60).coerceAtMost(360),
@@ -215,23 +233,27 @@ fun Home(
                 }
             }
         }
-        if (artists.isNotEmpty()) {
-            item { SectionHeader("Favorite Artists") { onOpenLib(LibReq(2, null)) } }
-            item {
+        if (yt || artists.isNotEmpty()) {
+            val favArtists: List<Pair<String, Uri?>> =
+                if (yt) savedArtists.map { (n, id) -> n to songUri(id) } else artists.map { (n, s) -> n to s.uri }
+            item { SectionHeader("Favorite Artists") { if (!yt) onOpenLib(LibReq(2, null)) } }
+            if (favArtists.isEmpty()) {
+                item { Text("Save an artist from a song's ⋮ menu and they show up here.", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp)) }
+            } else item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    itemsIndexed(artists) { i, (name, s) ->
+                    itemsIndexed(favArtists) { i, (name, u) ->
                         Column(
-                            Modifier.appear((i * 50).coerceAtMost(300)).bounceClick { onOpenLib(LibReq(2, name)) }.width(84.dp),
+                            Modifier.appear((i * 50).coerceAtMost(300)).bounceClick { if (yt) onYtArtist(name) else onOpenLib(LibReq(2, name)) }.width(84.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            ArtBox(s.uri, Modifier.size(78.dp), CircleShape, 260)
+                            ArtBox(u, Modifier.size(78.dp), CircleShape, 260)
                             Text(name, color = Fg, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
                         }
                     }
                 }
             }
         }
-        if (albums.isNotEmpty()) {
+        if (albums.isNotEmpty() && !yt) {
             item { SectionHeader("New Collection") { onOpenLib(LibReq(1, null)) } }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -241,6 +263,26 @@ fun Home(
                 }
             }
         }
+    }
+    if (impDlg) {
+        NameDialog("IMPORT YOUTUBE PLAYLIST", "", { link ->
+            impDlg = false
+            toast(ctx, "Importing playlist…")
+            scope.launch {
+                try {
+                    val r = Yt.importPlaylist(link)
+                    Yt.adopt(r.tracks)
+                    val p = pls.createWith(r.name, r.tracks.map { it.id })
+                    Yt.setSource(p.id, r.url)
+                    toast(ctx, "Saved ${r.tracks.size} songs")
+                    onOpenLib(LibReq(3, null, p.id))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    toast(ctx, "Couldn't import. Use a public or unlisted playlist link.")
+                }
+            }
+        }, { impDlg = false }, "paste playlist link")
     }
     if (newDlg) {
         NameDialog("NEW PLAYLIST", "", { val p = pls.create(it); newDlg = false; onOpenLib(LibReq(3, null, p.id)) }, { newDlg = false })

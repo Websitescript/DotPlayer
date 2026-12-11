@@ -69,9 +69,10 @@ object ThemeState {
 }
 
 /** The accent colour the person picked in Settings (reads state, so everything using it recolours live). */
-val Lime: Color get() = ThemeState.accent
+val YtRed = Color(0xFFE5232B)
+val Lime: Color get() = if (ThemeState.yt) YtRed else ThemeState.accent
 /** Text/icon colour that stays readable on top of the accent. */
-val OnLime: Color get() = if (ThemeState.accent.luminance() > 0.45f) Color.Black else Color.White
+val OnLime: Color get() = if (Lime.luminance() > 0.45f) Color.Black else Color.White
 
 fun mix(a: Color, b: Color, t: Float): Color = lerp(a, b, t)
 fun tint(alpha: Float): Color {

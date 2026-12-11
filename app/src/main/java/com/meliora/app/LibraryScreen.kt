@@ -63,6 +63,7 @@ fun LibraryScreen(
     blocked: Boolean, onOpen: () -> Unit, onMore: (Song) -> Unit
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
     var group by remember { mutableStateOf<String?>(null) }
     var openPl by remember { mutableStateOf<Long?>(null) }
@@ -122,6 +123,22 @@ fun LibraryScreen(
                         Spacer(Modifier.weight(1f))
                         if (pls.list.isNotEmpty()) {
                             ActionPill(Ic.Reorder, if (edit) "DONE" else "EDIT", edit) { edit = !edit }
+                        val src = Yt.source(pl.id)
+                        if (src != null) ActionPill(Ic.Next, "REFRESH FROM YOUTUBE", false) {
+                            toast(ctx, "Checking playlist…")
+                            scope.launch {
+                                try {
+                                    val r = Yt.importPlaylist(src)
+                                    Yt.adopt(r.tracks)
+                                    val n = pls.addMissing(pl, r.tracks.map { it.id })
+                                    toast(ctx, if (n == 0) "Already up to date" else "Added $n new songs")
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    toast(ctx, "Couldn't refresh. Is the playlist still public?")
+                                }
+                            }
+                        }
                             Spacer(Modifier.width(8.dp))
                         }
                         ActionPill(Ic.Plus, "NEW", true) { newDialog = true }

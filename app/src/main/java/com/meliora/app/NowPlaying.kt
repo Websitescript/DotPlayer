@@ -291,6 +291,16 @@ fun NowPlaying(
             MenuRow(Ic.Shuffle, if (ctl.autoRandom) "RANDOM SONGS AFTER END: ON" else "RANDOM SONGS AFTER END: OFF", if (ctl.autoRandom) Lime else Fg) {
                 ctl.changeAutoRandom(!ctl.autoRandom); menu = false
             }
+            val curId = ctl.item?.mediaId?.toLongOrNull()
+            if (curId != null && curId < 0) {
+                val a = Yt.splitArtists(ctl.item?.mediaMetadata?.artist?.toString() ?: "").firstOrNull()
+                if (a != null) {
+                    val saved = remember(Yt.version, a) { Yt.isArtistSaved(a) }
+                    MenuRow(if (saved) Ic.Close else Ic.Plus, (if (saved) "REMOVE ARTIST: " else "SAVE ARTIST: ") + a.uppercase(), if (saved) Danger else Fg) {
+                        if (saved) Yt.removeArtist(a) else Yt.saveArtist(a, curId); menu = false
+                    }
+                }
+            }
             MenuRow(Ic.Close, "CLOSE SONG", Danger) { menu = false; onClose(); ctl.closeSong() }
         }
     }

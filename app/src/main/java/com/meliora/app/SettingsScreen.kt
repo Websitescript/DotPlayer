@@ -283,7 +283,7 @@ fun SettingsScreen(settings: AppSettings, ctl: Ctl) {
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("Meliora", color = Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Version 1.5 · plays music stored on your phone", color = Dim, fontSize = 12.sp)
+                Text("Version 1.6 · plays music stored on your phone", color = Dim, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(24.dp))

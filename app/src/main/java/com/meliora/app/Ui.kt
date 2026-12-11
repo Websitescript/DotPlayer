@@ -182,7 +182,7 @@ fun MenuRow(k: Ic, label: String, tint: Color = Fg, onClick: () -> Unit) {
 }
 
 @Composable
-fun NameDialog(title: String, initial: String, onOk: (String) -> Unit, onDismiss: () -> Unit) {
+fun NameDialog(title: String, initial: String, onOk: (String) -> Unit, onDismiss: () -> Unit, hint: String = "playlist name") {
     var t by remember { mutableStateOf(initial) }
     val fr = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
@@ -193,7 +193,7 @@ fun NameDialog(title: String, initial: String, onOk: (String) -> Unit, onDismiss
             t, { t = it }, singleLine = true, cursorBrush = SolidColor(Lime),
             textStyle = TextStyle(color = Fg, fontSize = 16.sp),
             modifier = Modifier.fillMaxWidth().focusRequester(fr).clip(CircleShape).background(Chip).padding(horizontal = 18.dp, vertical = 12.dp),
-            decorationBox = { inner -> if (t.isEmpty()) Text("playlist name", color = Dim, fontSize = 16.sp); inner() }
+            decorationBox = { inner -> if (t.isEmpty()) Text(hint, color = Dim, fontSize = 16.sp); inner() }
         )
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -241,7 +241,7 @@ fun AddToDialog(songId: Long, title: String, pls: Playlists, onDismiss: () -> Un
 }
 
 @Composable
-fun SongMenu(s: Song, ctl: Ctl, favs: Favs, onPlaylist: () -> Unit, onDismiss: () -> Unit) {
+fun SongMenu(s: Song, ctl: Ctl, favs: Favs, onPlaylist: () -> Unit, onArtist: (String) -> Unit = {}, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val fav = favs.has(s.id)
     Sheet(onDismiss) {
@@ -251,6 +251,17 @@ fun SongMenu(s: Song, ctl: Ctl, favs: Favs, onPlaylist: () -> Unit, onDismiss: (
         MenuRow(Ic.Queue, "ADD TO QUEUE") { ctl.addToQueue(listOf(s)); toast(ctx, "Added to queue"); onDismiss() }
         MenuRow(Ic.PlaylistAdd, "ADD TO PLAYLIST") { onDismiss(); onPlaylist() }
         MenuRow(if (fav) Ic.HeartFill else Ic.Heart, if (fav) "REMOVE FROM FAVORITES" else "ADD TO FAVORITES", if (fav) Heart else Fg) { favs.toggle(s.id); onDismiss() }
+        if (s.id < 0) {
+            val ver = Yt.version
+            Yt.splitArtists(s.artist).take(2).forEach { a ->
+                val saved = remember(ver, a) { Yt.isArtistSaved(a) }
+                MenuRow(Ic.Arrow, "OPEN ARTIST: ${a.uppercase()}") { onDismiss(); onArtist(a) }
+                MenuRow(if (saved) Ic.Close else Ic.Plus, (if (saved) "REMOVE ARTIST: " else "SAVE ARTIST: ") + a.uppercase(), if (saved) Danger else Fg) {
+                    if (saved) Yt.removeArtist(a) else Yt.saveArtist(a, s.id)
+                    toast(ctx, if (saved) "Artist removed" else "Artist saved"); onDismiss()
+                }
+            }
+        }
     }
 }
 

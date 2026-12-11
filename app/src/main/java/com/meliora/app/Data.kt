@@ -98,7 +98,15 @@ class Playlists(ctx: Context, store: String = "playlists") {
         val p = Playlist(System.currentTimeMillis(), name, listOfNotNull(first))
         list.add(p); save(); return p
     }
-    fun delete(p: Playlist) { list.remove(p); save() }
+    fun createWith(name: String, ids: List<Long>): Playlist {
+        val p = Playlist(System.currentTimeMillis(), name, ids)
+        list.add(p); save(); return p
+    }
+    fun addMissing(p: Playlist, ids: List<Long>): Int {
+        val add = ids.filter { it !in p.songs }
+        p.songs.addAll(add); if (add.isNotEmpty()) save(); return add.size
+    }
+    fun delete(p: Playlist) { list.remove(p); Yt.setSource(p.id, null); save() }
     fun rename(p: Playlist, n: String) { p.name = n; save() }
     fun moveList(i: Int, d: Int) {
         val j = i + d

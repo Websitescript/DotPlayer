@@ -99,6 +99,8 @@ fun App(ctl: Ctl, pls: Playlists, plsYt: Playlists, favs: Favs, settings: AppSet
     ) { granted = hasPerm(ctx) }
     val speed = remember { Animatable(0f) }
     val yt = settings.ytMode
+    var ytArtist by remember { mutableStateOf<String?>(null) }
+    BackHandler(ytArtist != null) { ytArtist = null }
     val curPls = if (yt) plsYt else pls
     val shown = if (yt) remember(Yt.version) { Yt.keptSongs() } else songs
 
@@ -153,10 +155,11 @@ fun App(ctl: Ctl, pls: Playlists, plsYt: Playlists, favs: Favs, settings: AppSet
                     transitionSpec = { (fadeIn(tween(280)) + slideInVertically(tween(280)) { it / 20 }) togetherWith fadeOut(tween(140)) },
                     label = "tabs"
                 ) { n ->
-                    when (n) {
-                        0 -> Home(shown, ctl, curPls, { open = true }, { libReq = it; nav = 1 }, { nav = 3 }, { showSleep = true }, yt) { settings.chooseYt(!yt); nav = 0; libReq = null }
+                    if (ytArtist != null && yt) YtArtistScreen(ytArtist!!, ctl, { ytArtist = null }, { open = true }, { menuSong = it })
+                    else when (n) {
+                        0 -> Home(shown, ctl, curPls, { open = true }, { libReq = it; nav = 1 }, { nav = 3 }, { showSleep = true }, yt, { ytArtist = it }) { settings.chooseYt(!yt); nav = 0; libReq = null; ytArtist = null }
                         1 -> LibraryScreen(shown, ctl, curPls, libReq, { libReq = null }, blocked, { open = true }, { menuSong = it })
-                        2 -> if (yt) YtSearchScreen(ctl, { open = true }, { menuSong = it }) else SearchScreen(songs, ctl, { open = true }, { menuSong = it }, { libReq = it; nav = 1 })
+                        2 -> if (yt) YtSearchScreen(ctl, { open = true }, { menuSong = it }, { ytArtist = it }) else SearchScreen(songs, ctl, { open = true }, { menuSong = it }, { libReq = it; nav = 1 })
                         3 -> FavoritesScreen(shown, ctl, favs, { open = true }, { menuSong = it })
                         else -> SettingsScreen(settings, ctl)
                     }
@@ -179,7 +182,7 @@ fun App(ctl: Ctl, pls: Playlists, plsYt: Playlists, favs: Favs, settings: AppSet
         AnimatedVisibility(showQueue, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
             QueueScreen(ctl) { showQueue = false }
         }
-        menuSong?.let { s -> SongMenu(s, ctl, favs, { addTo = s.id }) { menuSong = null } }
+        menuSong?.let { s -> SongMenu(s, ctl, favs, { addTo = s.id }, { a -> ytArtist = a }) { menuSong = null } }
         addTo?.let { id ->
             AddToDialog(id, Yt.track(id)?.title ?: songs.firstOrNull { it.id == id }?.title ?: ctl.item?.mediaMetadata?.title?.toString() ?: "", if (id < 0) plsYt else pls) { addTo = null }
         }
