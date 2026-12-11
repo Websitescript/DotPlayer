@@ -135,12 +135,17 @@ fun SearchField(q: String, hint: String = "Search", onChange: (String) -> Unit) 
 fun ArtBox(uri: Uri?, modifier: Modifier, shape: Shape = RoundedCornerShape(0.dp), px: Int = 512) {
     val ctx = LocalContext.current
     val bmp by produceState<ImageBitmap?>(null, uri) {
-        value = if (uri == null || Build.VERSION.SDK_INT < 29) null else withContext(Dispatchers.IO) {
-            runCatching { ctx.contentResolver.loadThumbnail(uri, android.util.Size(px, px), null).asImageBitmap() }.getOrNull()
+        value = when {
+            uri == null -> null
+            uri.scheme == "ytthumb" -> withContext(Dispatchers.IO) { Yt.thumb(uri.schemeSpecificPart.toLongOrNull()) }
+            Build.VERSION.SDK_INT < 29 -> null
+            else -> withContext(Dispatchers.IO) {
+                runCatching { ctx.contentResolver.loadThumbnail(uri, android.util.Size(px, px), null).asImageBitmap() }.getOrNull()
+            }
         }
     }
     Box(
-        modifier.clip(shape).background(Brush.linearGradient(listOf(mix(Color(0xFF11140C), Lime, 0.22f), Color(0xFF11140C)))),
+        modifier.clip(shape).background(Brush.linearGradient(listOf(mix(Color(0xFF11140C), Lime, 0.06f), Color(0xFF11140C)))),
         contentAlignment = Alignment.Center
     ) {
         val b = bmp
@@ -328,6 +333,7 @@ fun Mini(ctl: Ctl, onOpen: () -> Unit) {
             IconBtn(Ic.Prev, 40.dp, Fg, icon = 20.dp) { ctl.prev() }
             IconBtn(if (ctl.playing) Ic.Pause else Ic.Play, 44.dp, OnLime, Lime, icon = 22.dp) { ctl.toggle() }
             IconBtn(Ic.Next, 40.dp, Fg, icon = 20.dp) { ctl.next() }
+            IconBtn(Ic.Close, 34.dp, Dim, icon = 16.dp) { ctl.closeSong() }
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().padding(horizontal = 6.dp).height(3.dp).clip(CircleShape).background(Faint)) {
@@ -344,7 +350,7 @@ fun NavBar(sel: Int, onSel: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
             .clip(RoundedCornerShape(36.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF181B13), mix(Color(0xFF181B13), Lime, 0.14f), Color(0xFF181B13))))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF181B13), mix(Color(0xFF181B13), Lime, 0.04f), Color(0xFF181B13))))
             .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(36.dp))
             .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically

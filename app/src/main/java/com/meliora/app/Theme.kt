@@ -65,6 +65,7 @@ val DEFAULT_ACCENT: Int = 0xFFC8F31D.toInt()
 
 object ThemeState {
     var accent by mutableStateOf(Color(0xFFC8F31D))
+    var yt by mutableStateOf(false)
 }
 
 /** The accent colour the person picked in Settings (reads state, so everything using it recolours live). */
@@ -77,6 +78,9 @@ fun tint(alpha: Float): Color {
     val c = ThemeState.accent
     return Color(c.red * 0.55f, c.green * 0.55f, c.blue * 0.55f, alpha)
 }
+/** Background glow: the accent in local mode, red in YouTube Music mode. */
+fun glow(alpha: Float): Color =
+    if (ThemeState.yt) Color(0.9f * 0.6f, 0.14f * 0.6f, 0.17f * 0.6f, alpha * 1.6f) else tint(alpha)
 val Bg = Color(0xFF0E0F0D)
 val Fg = Color.White
 val Dim = Color(0xFF8E9088)
@@ -89,13 +93,13 @@ val Danger = Color(0xFFE5484D)
 fun Modifier.backdrop(): Modifier = this.background(Bg).drawBehind {
     drawRect(
         Brush.radialGradient(
-            listOf(tint(0.30f), Color.Transparent),
+            listOf(glow(0.08f), Color.Transparent),
             center = Offset(size.width * 0.95f, size.height * 0.92f), radius = size.width * 1.15f
         )
     )
     drawRect(
         Brush.radialGradient(
-            listOf(tint(0.18f), Color.Transparent),
+            listOf(glow(0.04f), Color.Transparent),
             center = Offset(size.width * 0.05f, size.height * 0.02f), radius = size.width * 0.9f
         )
     )
@@ -131,11 +135,11 @@ fun Splash(onDone: () -> Unit) {
     }
     Box(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF0B0D0A), mix(Color(0xFF0B0D0A), Lime, 0.16f))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF0B0D0A), mix(Color(0xFF0B0D0A), Lime, 0.04f))))
             .drawBehind {
                 drawRect(
                     Brush.radialGradient(
-                        listOf(tint(0.33f), Color.Transparent),
+                        listOf(glow(0.08f), Color.Transparent),
                         center = Offset(size.width * 0.5f, size.height * 0.88f), radius = size.width
                     )
                 )

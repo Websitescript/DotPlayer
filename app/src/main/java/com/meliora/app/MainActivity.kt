@@ -64,12 +64,14 @@ class MainActivity : androidx.activity.ComponentActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        Yt.init(applicationContext)
         val c = Ctl(applicationContext)
         ctl = c
         val pls = Playlists(applicationContext)
+        val plsYt = Playlists(applicationContext, "playlists_yt")
         val favs = Favs(applicationContext)
         val settings = AppSettings(applicationContext)
-        setContent { App(c, pls, favs, settings) }
+        setContent { App(c, pls, plsYt, favs, settings) }
     }
     override fun onStop() { ctl?.saveState(); super.onStop() }
     override fun onDestroy() { ctl?.release(); super.onDestroy() }
@@ -80,7 +82,7 @@ private fun hasPerm(c: Context) =
     androidx.core.content.ContextCompat.checkSelfPermission(c, audioPerm()) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
 @Composable
-fun App(ctl: Ctl, pls: Playlists, favs: Favs, settings: AppSettings) {
+fun App(ctl: Ctl, pls: Playlists, plsYt: Playlists, favs: Favs, settings: AppSettings) {
     val ctx = LocalContext.current
     var splash by remember { mutableStateOf(true) }
     var granted by remember { mutableStateOf(hasPerm(ctx)) }
@@ -96,6 +98,9 @@ fun App(ctl: Ctl, pls: Playlists, favs: Favs, settings: AppSettings) {
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
     ) { granted = hasPerm(ctx) }
     val speed = remember { Animatable(0f) }
+    val yt = settings.ytMode
+    val curPls = if (yt) plsYt else pls
+    val shown = if (yt) remember(Yt.version) { Yt.keptSongs() } else songs
 
     LaunchedEffect(splash) {
         if (!splash && (!granted || Build.VERSION.SDK_INT >= 33)) {
@@ -110,6 +115,8 @@ fun App(ctl: Ctl, pls: Playlists, favs: Favs, settings: AppSettings) {
             if (songs.isNotEmpty()) pls.prune(songs.map { it.id }.toSet())
         }
     }
+    LaunchedEffect(shown) { ctl.library = shown }
+    LaunchedEffect(ctl.item == null) { if (ctl.item == null) { open = false; showQueue = false } }
     LaunchedEffect(ctl.playing) { while (ctl.playing) { ctl.tick(); delay(250) } }
     // disc spin: eases up on play and winds down on pause
     LaunchedEffect(ctl.playing) {
@@ -147,11 +154,11 @@ fun App(ctl: Ctl, pls: Playlists, favs: Favs, settings: AppSettings) {
                     label = "tabs"
                 ) { n ->
                     when (n) {
-                        0 -> Home(songs, ctl, pls, { open = true }, { libReq = it; nav = 1 }, { nav = 3 }, { showSleep = true })
-                        1 -> LibraryScreen(songs, ctl, pls, libReq, { libReq = null }, blocked, { open = true }, { menuSong = it })
-                        2 -> SearchScreen(songs, ctl, { open = true }, { menuSong = it }, { libReq = it; nav = 1 })
-                        3 -> FavoritesScreen(songs, ctl, favs, { open = true }, { menuSong = it })
-                        else -> SettingsScreen(settings)
+                        0 -> Home(shown, ctl, curPls, { open = true }, { libReq = it; nav = 1 }, { nav = 3 }, { showSleep = true }, yt) { settings.chooseYt(!yt); nav = 0; libReq = null }
+                        1 -> LibraryScreen(shown, ctl, curPls, libReq, { libReq = null }, blocked, { open = true }, { menuSong = it })
+                        2 -> if (yt) YtSearchScreen(ctl, { open = true }, { menuSong = it }) else SearchScreen(songs, ctl, { open = true }, { menuSong = it }, { libReq = it; nav = 1 })
+                        3 -> FavoritesScreen(shown, ctl, favs, { open = true }, { menuSong = it })
+                        else -> SettingsScreen(settings, ctl)
                     }
                 }
                 AnimatedVisibility(
@@ -174,7 +181,7 @@ fun App(ctl: Ctl, pls: Playlists, favs: Favs, settings: AppSettings) {
         }
         menuSong?.let { s -> SongMenu(s, ctl, favs, { addTo = s.id }) { menuSong = null } }
         addTo?.let { id ->
-            AddToDialog(id, songs.firstOrNull { it.id == id }?.title ?: ctl.item?.mediaMetadata?.title?.toString() ?: "", pls) { addTo = null }
+            AddToDialog(id, Yt.track(id)?.title ?: songs.firstOrNull { it.id == id }?.title ?: ctl.item?.mediaMetadata?.title?.toString() ?: "", if (id < 0) plsYt else pls) { addTo = null }
         }
         if (showSleep) SleepSheet { showSleep = false }
         // registered last so they win over the screens' own back handlers

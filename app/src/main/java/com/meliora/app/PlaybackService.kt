@@ -19,7 +19,17 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        Yt.init(this)
+        val http = androidx.media3.datasource.DefaultHttpDataSource.Factory().setUserAgent(YT_UA).setAllowCrossProtocolRedirects(true)
+        val resolving = androidx.media3.datasource.ResolvingDataSource.Factory(
+            androidx.media3.datasource.DefaultDataSource.Factory(this, http),
+            object : androidx.media3.datasource.ResolvingDataSource.Resolver {
+                override fun resolveDataSpec(dataSpec: androidx.media3.datasource.DataSpec): androidx.media3.datasource.DataSpec =
+                    if (dataSpec.uri.scheme == "ytm") dataSpec.withUri(android.net.Uri.parse(Yt.streamUrl(dataSpec.uri.schemeSpecificPart))) else dataSpec
+            }
+        )
         val exo = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(resolving))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
             )

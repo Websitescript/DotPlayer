@@ -137,7 +137,7 @@ fun AlbumCard(name: String, first: Song, count: Int, delayMs: Int, onClick: () -
 @Composable
 fun Home(
     songs: List<Song>, ctl: Ctl, pls: Playlists, onOpen: () -> Unit, onOpenLib: (LibReq) -> Unit,
-    onFav: () -> Unit, onSleep: () -> Unit
+    onFav: () -> Unit, onSleep: () -> Unit, yt: Boolean = false, onToggleYt: () -> Unit = {}
 ) {
     // filter: null = All, (0, name) = artist, (1, name) = genre
     var sel by remember { mutableStateOf<Pair<Int, String>?>(null) }
@@ -178,6 +178,8 @@ fun Home(
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 14.dp, bottom = 14.dp).appear(), verticalAlignment = Alignment.CenterVertically) {
                 LogoLockup(40.dp, 26)
                 Spacer(Modifier.weight(1f))
+                YtToggle(yt, onToggleYt)
+                Spacer(Modifier.width(6.dp))
                 IconBtn(Ic.Heart, 44.dp, icon = 24.dp, onClick = onFav)
                 IconBtn(Ic.Timer, 44.dp, if (SleepTimer.active) Lime else Fg, icon = 24.dp, onClick = onSleep)
             }
@@ -190,7 +192,7 @@ fun Home(
             }
         }
         if (songs.isEmpty()) {
-            item { EmptyHint("No music found on this phone yet.\nAdd some songs and reopen Meliora.") }
+            item { EmptyHint(if (yt) "Your YT Music library is empty.\nOpen Search, play a song and it shows up here." else "No music found on this phone yet.\nAdd some songs and reopen Meliora.") }
         }
         if (popular.isNotEmpty()) {
             item { SectionHeader(if (hasPlays) "Popular Songs" else "Recently Added") { onOpenLib(LibReq(0, null)) } }

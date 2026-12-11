@@ -30,6 +30,8 @@ class Ctl(ctx: Context) : Player.Listener {
     var shuffle by mutableStateOf(sp.getBoolean("shuffle", false))
     var repeat by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     var plays by mutableStateOf(loadPlays())
+    var autoRandom by mutableStateOf(sp.getBoolean("autoRandom", true))
+    var library: List<Song> = emptyList()
 
     private val f = MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))).buildAsync()
 
@@ -109,6 +111,7 @@ class Ctl(ctx: Context) : Player.Listener {
 
     override fun onEvents(player: Player, events: Player.Events) {
         if (events.contains(Player.EVENT_TIMELINE_CHANGED)) { refreshQueue(); saveQueue() }
+        ensureNext()
         sync()
         if (events.containsAny(
                 Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
@@ -182,5 +185,40 @@ class Ctl(ctx: Context) : Player.Listener {
             }
         }
     }
+    /** When repeat is off and the queue is on its last song, keep the music going with a random song from the library. */
+    private fun ensureNext() {
+        val p = c ?: return
+        if (!autoRandom || p.repeatMode != Player.REPEAT_MODE_OFF || p.mediaItemCount == 0 || library.isEmpty()) return
+        if (p.playbackState == Player.STATE_ENDED) {
+            if (p.currentMediaItemIndex >= p.mediaItemCount - 1) addRandom(p)
+            if (p.currentMediaItemIndex < p.mediaItemCount - 1) { p.seekToNext(); p.play() }
+            return
+        }
+        if (p.currentMediaItemIndex >= p.mediaItemCount - 1) addRandom(p)
+    }
+
+    private fun addRandom(p: Player) {
+        val cur = p.currentMediaItem?.mediaId
+        val recent = (maxOf(0, p.mediaItemCount - 25) until p.mediaItemCount).map { p.getMediaItemAt(it).mediaId }.toSet()
+        val pool = library.filter { it.id.toString() !in recent }.ifEmpty { library.filter { it.id.toString() != cur } }
+        val pick = pool.randomOrNull() ?: library.randomOrNull() ?: return
+        if (p.currentMediaItemIndex > 60) p.removeMediaItems(0, p.currentMediaItemIndex - 10)
+        p.addMediaItem(pick.item())
+    }
+
+    fun setAutoRandom(on: Boolean) {
+        autoRandom = on
+        sp.edit().putBoolean("autoRandom", on).apply()
+        if (on) ensureNext()
+    }
+
+    /** Stops playback and removes the current song and queue, so the mini player and notification go away. */
+    fun closeSong() {
+        SleepTimer.clear()
+        c?.run { pause(); stop(); clearMediaItems() }
+        item = null; queue = emptyList(); playing = false; pos = 0L; dur = 0L
+        sp.edit().putString("queue", "[]").putInt("index", 0).putLong("pos", 0L).apply()
+    }
+
     fun release() { MediaController.releaseFuture(f) }
 }

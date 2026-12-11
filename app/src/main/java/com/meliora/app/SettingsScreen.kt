@@ -225,7 +225,7 @@ fun ToggleRow(label: String, sub: String, on: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-fun SettingsScreen(settings: AppSettings) {
+fun SettingsScreen(settings: AppSettings, ctl: Ctl) {
     val ctx = LocalContext.current
     val applyColor: (Color) -> Unit = { c0 ->
         // very dark colours would disappear on the dark background, so lift them a little
@@ -261,6 +261,13 @@ fun SettingsScreen(settings: AppSettings) {
         )
 
         Spacer(Modifier.height(28.dp))
+        Text("PLAYBACK", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+        ToggleRow(
+            "Random songs after the list ends", "When repeat is off, keeps playing random songs until you pause", ctl.autoRandom
+        ) { ctl.setAutoRandom(!ctl.autoRandom) }
+
+        Spacer(Modifier.height(28.dp))
         Text("NOW PLAYING STYLE", color = Dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -276,7 +283,7 @@ fun SettingsScreen(settings: AppSettings) {
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("Meliora", color = Fg, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Version 1.3 · plays music stored on your phone", color = Dim, fontSize = 12.sp)
+                Text("Version 1.5 · plays music stored on your phone", color = Dim, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(24.dp))

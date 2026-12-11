@@ -22,18 +22,28 @@ data class Song(
     val durationMs: Long, val albumId: Long, val genre: String = "", val added: Long = 0L
 ) {
     val uri: Uri get() = songUri(id)
-    fun item(): MediaItem = MediaItem.Builder()
-        .setMediaId(id.toString())
-        .setUri(uri)
-        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
-        .setMediaMetadata(
-            MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
-                .setArtworkUri(ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId))
-                .setExtras(Bundle().apply { putLong("dur", durationMs); putLong("aid", albumId) }).build()
-        ).build()
+    fun item(): MediaItem {
+        val yt = id < 0
+        if (yt) Yt.keep(id)
+        val t = if (yt) Yt.track(id) else null
+        val play = if (yt) Uri.parse("ytm:" + (t?.vid ?: "")) else uri
+        val art = if (yt) (t?.thumb?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) })
+        else ContentUris.withAppendedId(Uri.parse("content://media/external/audio/albumart"), albumId)
+        return MediaItem.Builder()
+            .setMediaId(id.toString())
+            .setUri(play)
+            .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(play).build())
+            .setMediaMetadata(
+                MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album)
+                    .setArtworkUri(art)
+                    .setExtras(Bundle().apply { putLong("dur", durationMs); putLong("aid", albumId) }).build()
+            ).build()
+    }
 }
 
-fun songUri(id: Long): Uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+/** Local songs live in MediaStore; YouTube Music tracks have negative ids and a "ytthumb" art uri. */
+fun songUri(id: Long): Uri =
+    if (id < 0) Uri.parse("ytthumb:$id") else ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
 
 fun loadSongs(ctx: Context): List<Song> {
     val out = ArrayList<Song>()
@@ -62,9 +72,9 @@ class Playlist(val id: Long, name: String, ids: List<Long>) {
     val songs = mutableStateListOf<Long>().also { it.addAll(ids) }
 }
 
-class Playlists(ctx: Context) {
+class Playlists(ctx: Context, store: String = "playlists") {
     val list = mutableStateListOf<Playlist>()
-    private val sp = ctx.getSharedPreferences("playlists", Context.MODE_PRIVATE)
+    private val sp = ctx.getSharedPreferences(store, Context.MODE_PRIVATE)
 
     init {
         runCatching {
@@ -84,6 +94,7 @@ class Playlists(ctx: Context) {
     }
 
     fun create(name: String, first: Long? = null): Playlist {
+        first?.let { Yt.keep(it) }
         val p = Playlist(System.currentTimeMillis(), name, listOfNotNull(first))
         list.add(p); save(); return p
     }
@@ -93,7 +104,7 @@ class Playlists(ctx: Context) {
         val j = i + d
         if (i in list.indices && j in list.indices) { val t = list[i]; list[i] = list[j]; list[j] = t; save() }
     }
-    fun toggle(p: Playlist, id: Long) { if (!p.songs.remove(id)) p.songs.add(id); save() }
+    fun toggle(p: Playlist, id: Long) { Yt.keep(id); if (!p.songs.remove(id)) p.songs.add(id); save() }
     fun removeSong(p: Playlist, id: Long) { p.songs.remove(id); save() }
     fun moveSong(p: Playlist, id: Long, d: Int) {
         val i = p.songs.indexOf(id); val j = i + d
@@ -117,6 +128,7 @@ class Favs(ctx: Context) {
     }
     fun has(id: Long): Boolean = id in ids
     fun toggle(id: Long) {
+        Yt.keep(id)
         if (!ids.remove(id)) ids.add(0, id)
         sp.edit().putString("ids", JSONArray(ids.toList()).toString()).apply()
     }
@@ -126,8 +138,11 @@ class AppSettings(ctx: Context) {
     private val sp = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var npStyle by mutableStateOf(sp.getString("np", "image") ?: "image")
     var iconFollows by mutableStateOf(sp.getBoolean("iconFollows", true))
+    var ytMode by mutableStateOf(sp.getBoolean("ytMode", false))
 
-    init { ThemeState.accent = Color(sp.getInt("accent", DEFAULT_ACCENT)) }
+    init { ThemeState.accent = Color(sp.getInt("accent", DEFAULT_ACCENT)); ThemeState.yt = ytMode }
+
+    fun chooseYt(on: Boolean) { ytMode = on; ThemeState.yt = on; sp.edit().putBoolean("ytMode", on).apply() }
 
     fun chooseStyle(s: String) { npStyle = s; sp.edit().putString("np", s).apply() }
     fun chooseAccent(c: Color) { ThemeState.accent = c; sp.edit().putInt("accent", c.toArgb()).apply() }
