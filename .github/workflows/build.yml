@@ -1,19 +1,47 @@
 name: Build APK
+# Upload Meliora.zip (or any .zip of the project) to the repo root:
+# this workflow unzips it and builds the APK. If there is no zip, it builds the project in the repo itself.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Unzip the uploaded project
+        id: src
+        run: |
+          set -e
+          ZIP=$(ls -t ./*.zip 2>/dev/null | head -n1 || true)
+          if [ -n "$ZIP" ]; then
+            echo "Unzipping $ZIP"
+            mkdir -p "$RUNNER_TEMP/proj"
+            unzip -q -o "$ZIP" -d "$RUNNER_TEMP/proj"
+            SETTINGS=$(find "$RUNNER_TEMP/proj" -name settings.gradle.kts | head -n1)
+            ROOT=$(dirname "$SETTINGS")
+          else
+            ROOT="$GITHUB_WORKSPACE"
+          fi
+          echo "Project folder: $ROOT"
+          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
-      - run: gradle assembleDebug --no-daemon
+      - name: Build debug APK
+        working-directory: ${{ steps.src.outputs.root }}
+        run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: Meliora-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.src.outputs.root }}/app/build/outputs/apk/debug/*.apk
+      - name: Publish APK as a release (easy download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Meliora build ${{ github.run_number }}
+          files: ${{ steps.src.outputs.root }}/app/build/outputs/apk/debug/*.apk
